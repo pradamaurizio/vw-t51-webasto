@@ -1,0 +1,1464 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>VW T5.1 Webasto + Diagnostica CAN • Bluefy BLE</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --card: #0f172a;
+      --card2: #0b1222;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #2563eb;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --cyan: #06b6d4;
+      --indigo: #6366f1;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+    }
+    body {
+      padding: max(12px, env(safe-area-inset-top)) 12px max(28px, env(safe-area-inset-bottom)) 12px;
+      display: flex; justify-content: center;
+    }
+    .app { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px;
+    }
+    .col { display: flex; flex-direction: column; gap: 10px; }
+    .header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .title { font-size: 16px; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+    .sub {
+      font-size: 11px; color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-top: 2px; display: flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--rose); display: inline-block; }
+    .dot.on { background: var(--emerald); box-shadow: 0 0 8px rgba(16,185,129,0.7); }
+    .dot.demo { background: var(--amber); }
+    button {
+      font: inherit; cursor: pointer; border: 1px solid var(--border); border-radius: 12px;
+      background: #1e293b; color: var(--text); font-weight: 600; transition: transform .1s, opacity .15s, border-color .15s;
+      min-height: 42px; padding: 8px 12px;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: var(--blue); border-color: #3b82f6; color: #fff; }
+    .btn-emerald { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: #6ee7b7; }
+    .btn-amber { background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.5); color: #fcd34d; }
+    .btn-rose { background: rgba(244,63,94,0.16); border-color: rgba(244,63,94,0.45); color: #fda4af; }
+    .btn-indigo { background: var(--indigo); border-color: #818cf8; color: #fff; }
+    .btn-cyan { background: rgba(6,182,212,0.16); border-color: rgba(6,182,212,0.45); color: #67e8f9; }
+    .banner {
+      padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45;
+      border: 1px solid rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); color: #fde68a;
+    }
+    .banner.info {
+      border-color: rgba(6,182,212,0.4); background: rgba(6,182,212,0.1); color: #a5f3fc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+    }
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 4px;
+    }
+    .tab { background: transparent; border: none; color: var(--muted); font-size: 12px; min-height: 38px; border-radius: 10px; }
+    .tab.active { background: var(--blue); color: #fff; }
+    .subtabs {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+      background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 4px;
+    }
+    .subtab {
+      background: transparent; border: 1px solid transparent; color: var(--muted);
+      font-size: 11px; min-height: 38px; padding: 4px 2px; border-radius: 8px;
+    }
+    .subtab.active { background: #1e293b; border-color: #334155; color: #fff; }
+    .power-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px; }
+    .power-btn {
+      width: 116px; height: 116px; border-radius: 999px; border: 4px solid #334155;
+      background: #0b1222; color: #e2e8f0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 800; letter-spacing: .06em;
+    }
+    .power-btn.heating {
+      border-color: var(--amber); background: rgba(245,158,11,0.18); color: #fbbf24;
+      box-shadow: 0 0 28px rgba(245,158,11,0.28);
+    }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tile {
+      background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    }
+    .tile-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .tile-val { font-size: 19px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; }
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px;
+    }
+    .row:last-child { border-bottom: none; padding-bottom: 0; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .badge {
+      font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700;
+      padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); background: #020617;
+      white-space: nowrap;
+    }
+    .badge-ok { color: #6ee7b7; border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.1); }
+    .badge-fault { color: #fda4af; border-color: rgba(244,63,94,0.45); background: rgba(244,63,94,0.14); }
+    .badge-warn { color: #fcd34d; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); }
+    .badge-idle { color: var(--muted); }
+    input.pin {
+      width: 78px; min-height: 38px; border-radius: 10px; border: 1px solid #334155;
+      background: #020617; color: #fcd34d; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; font-weight: 700;
+    }
+    .param-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 12px;
+    }
+    .step-btn { min-height: 36px; width: 36px; padding: 0; font-size: 15px; font-weight: 800; }
+    .hidden { display: none !important; }
+    .small { font-size: 11px; color: var(--muted); line-height: 1.45; }
+
+    /* CAN Architecture Tree (VCDS / ODIS Style) */
+    .bus-branch {
+      border: 1px solid var(--border); border-radius: 12px; background: #070d1b; overflow: hidden;
+    }
+    .bus-head {
+      padding: 9px 10px; background: #0b1428; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .bus-title { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+    .bus-meta { font-size: 10px; color: #67e8f9; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .tree-list {
+      padding: 6px 8px 8px 16px; position: relative; display: flex; flex-direction: column; gap: 6px;
+    }
+    .tree-list::before {
+      content: ""; position: absolute; left: 9px; top: 8px; bottom: 14px; width: 1px; background: #334155;
+    }
+    .ecu-node {
+      position: relative; width: 100%; text-align: left; min-height: 44px; padding: 8px 10px;
+      border-radius: 10px; border: 1px solid var(--border); background: var(--card2);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .ecu-node::before {
+      content: ""; position: absolute; left: -8px; top: 50%; width: 8px; height: 1px; background: #334155;
+    }
+    .ecu-node.selected { border-color: #38bdf8; background: rgba(14,116,144,0.22); }
+    .ecu-addr {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 28px; height: 24px; border-radius: 6px;
+      background: #020617; border: 1px solid #334155;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 800; color: #38bdf8;
+    }
+    .sensor-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-radius: 8px; background: #020617; border: 1px solid #1e293b;
+      font-size: 11px;
+    }
+    .diag-box {
+      border-radius: 12px; padding: 11px; border: 1px solid var(--border); background: #060c1a;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .diag-box.fault { border-color: rgba(244,63,94,0.45); background: rgba(136,19,55,0.18); }
+    .diag-box.warn { border-color: rgba(245,158,11,0.45); background: rgba(120,53,15,0.18); }
+    .diag-box.ok { border-color: rgba(16,185,129,0.4); background: rgba(6,78,59,0.16); }
+    .sugg-list {
+      margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px;
+      font-size: 11px; color: #e2e8f0; line-height: 1.4;
+    }
+
+    /* Startup Login Gate (Public Link Protection) */
+    .login-shell {
+      width: 100%; max-width: 420px; margin: auto 0; display: flex; flex-direction: column; gap: 12px;
+    }
+    .login-field { display: flex; flex-direction: column; gap: 5px; }
+    .login-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .login-input {
+      width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid #334155; background: #020617; color: var(--text);
+      font-size: 14px; font-family: inherit;
+    }
+    .login-input:disabled { opacity: 0.45; cursor: not-allowed; }
+    .login-err {
+      padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45;
+      border: 1px solid rgba(244,63,94,0.5); background: rgba(136,19,55,0.28); color: #fecdd3;
+    }
+  </style>
+</head>
+<body>
+  <!-- STARTUP LOGIN GATE (blocks UI until valid salted SHA-256 authentication) -->
+  <section id="loginGate" class="login-shell" aria-label="Accesso Protetto">
+    <div class="card col" style="gap:14px;">
+      <div class="header">
+        <div>
+          <h1 class="title">Accesso VW T5.1 Webasto</h1>
+          <div class="sub">Link Pubblico Protetto &bull; Blocco Tentativi Multipli</div>
+        </div>
+        <span id="loginAttemptsBadge" class="badge badge-warn">3/3 tentativi</span>
+      </div>
+
+      <form id="loginForm" class="col" autocomplete="off">
+        <div class="login-field">
+          <label class="login-label" for="loginUser">Utente</label>
+          <input id="loginUser" class="login-input" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nome utente" />
+        </div>
+        <div class="login-field">
+          <label class="login-label" for="loginPass">Password / PIN</label>
+          <input id="loginPass" class="login-input" type="password" placeholder="Inserisci password o PIN" />
+        </div>
+        <div id="loginMsg" class="login-err hidden" role="alert"></div>
+        <button id="btnLogin" type="submit" class="btn-primary" style="min-height:46px; font-size:14px;">Sblocca Applicazione</button>
+      </form>
+
+      <div class="small" style="border-top:1px solid var(--border); padding-top:10px;">
+        Sicurezza multilivello: dopo <strong>3 errori consecutivi</strong> l&apos;accesso si blocca in modo progressivo (30s &rarr; 2 min &rarr; 15 min). A bordo veicolo, il modulo ESP32 richiede inoltre il pairing Bluetooth cifrato.
+      </div>
+    </div>
+  </section>
+
+  <main id="appShell" class="app hidden">
+    <section class="card header">
+      <div>
+        <h1 class="title">VW T5.1 Webasto + OBD</h1>
+        <div class="sub">
+          <span id="connDot" class="dot"></span>
+          <span id="connLabel">Disconnesso (Bluefy Web-BLE)</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:5px; flex-shrink:0;">
+        <button id="btnDemo" type="button" style="font-size:11px; padding:6px 9px; white-space:nowrap;">Demo</button>
+        <button id="btnConnect" type="button" class="btn-primary" style="font-size:11px; padding:6px 10px; white-space:nowrap;">Connetti BLE</button>
+        <button id="btnLockApp" type="button" style="font-size:11px; padding:6px 9px; white-space:nowrap;" title="Blocca app e richiedi login">Esci</button>
+      </div>
+    </section>
+
+    <div id="safariAlert" class="banner hidden">
+      <strong>Web Bluetooth non attivo in questo browser.</strong><br />
+      Su iPhone Safari blocca il Bluetooth web: apri questo stesso indirizzo <strong>GitHub Pages</strong> dentro l&apos;app gratuita <strong>Bluefy – Web BLE Browser</strong> (App Store) oppure tocca <strong>Demo</strong> per provare i menu offline.
+    </div>
+
+    <div id="noticeBox" class="banner info hidden"></div>
+
+    <nav class="tabs" aria-label="Sezioni App">
+      <button type="button" class="tab active" data-tab="control">Comandi</button>
+      <button type="button" class="tab" data-tab="telemetry">Telemetria</button>
+      <button type="button" class="tab" data-tab="diagnostics">Diagnostica Pro</button>
+    </nav>
+
+    <!-- TAB 1: COMANDI -->
+    <section id="tab-control" class="card col">
+      <div class="power-wrap">
+        <button id="btnPower" type="button" class="power-btn">
+          <span style="font-size:22px;">&#x23FB;</span>
+          <span id="powerLabel">AVVIA</span>
+        </button>
+        <div style="text-align:center;">
+          <div id="heaterStateText" style="font-size:13px; font-weight:700;">Riscaldatore in STANDBY</div>
+          <div id="heaterSubText" class="small mono">Durata configurata: 20 min</div>
+        </div>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:6px;">
+          <span>Durata Ciclo Webasto:</span>
+          <strong id="durDisplay" class="mono" style="color:var(--amber);">20 min</strong>
+        </div>
+        <div class="grid4" id="durButtons">
+          <button type="button" class="btn-primary" data-dur="15">15m</button>
+          <button type="button" data-dur="20">20m</button>
+          <button type="button" data-dur="30">30m</button>
+          <button type="button" data-dur="45">45m</button>
+        </div>
+      </div>
+
+      <div class="tile" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div>
+          <div style="font-size:12px; font-weight:700;">Relè 2 Aux / Fari Auto (J1.6)</div>
+          <div id="auxSub" class="small mono">OFF (GPIO 26 Standby)</div>
+        </div>
+        <button id="btnAux" type="button" style="font-size:11px;">AUX: OFF</button>
+      </div>
+
+      <div class="tile" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div>
+          <div style="font-size:12px; font-weight:700;">Wi-Fi Secondario OTA (10 min)</div>
+          <div id="wifiSub" class="small mono">SPENTO (100% antenna a BLE)</div>
+        </div>
+        <button id="btnWifi" type="button" style="font-size:11px;">ATTIVA 10m</button>
+      </div>
+
+      <div class="tile" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div>
+          <div style="font-size:12px; font-weight:700;">Modalità Notte Camper (LED OFF)</div>
+          <div id="stealthSub" class="small mono">LED di stato attivi</div>
+        </div>
+        <button id="btnStealth" type="button" style="font-size:11px;">STEALTH: OFF</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: TELEMETRIA -->
+    <section id="tab-telemetry" class="card col hidden">
+      <div class="grid2">
+        <div class="tile">
+          <div class="tile-lbl">Batteria 12V</div>
+          <div id="telVolt" class="tile-val" style="color:var(--emerald);">12.60 V</div>
+          <div class="small">Cutoff carico: 11.90V</div>
+        </div>
+        <div class="tile">
+          <div class="tile-lbl">Refrigerante</div>
+          <div id="telTemp" class="tile-val" style="color:var(--cyan);">14 °C</div>
+          <div class="small">Target caldo: 70°C</div>
+        </div>
+      </div>
+
+      <div class="tile">
+        <div class="row"><span>Motore 2.0 TDI</span><strong id="telEng" class="mono">SPENTO</strong></div>
+        <div class="row"><span>Fiamma Webasto</span><strong id="telFlame" class="mono">SPENTA</strong></div>
+        <div class="row"><span>Pompa Gasolio V54</span><strong id="telHz" class="mono" style="color:var(--amber);">0.0 Hz</strong></div>
+        <div class="row"><span>Relè 1 Ventola Climatic</span><strong id="telFan" class="mono">OFF</strong></div>
+        <div class="row"><span>OBD Live (RPM / ECU / Km/h)</span><strong id="telObdLive" class="mono">0 / 14°C / 0</strong></div>
+        <div class="row"><span>Ultima Risposta Mode CAN</span><strong id="telModeResp" class="mono" style="color:var(--cyan);">READY</strong></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DIAGNOSTICA PRO (RETE CAN TREE + OBD + WBUS + ATTUATORI + NVS) -->
+    <section id="tab-diagnostics" class="card col hidden">
+      <div class="tile col" style="gap:8px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span id="proBadge" style="font-size:12px; font-weight:800; color:#34d399;">MODALITÀ STANDARD</span>
+          <div id="proUnlockWrap" style="display:flex; gap:6px; align-items:center;">
+            <input id="proPin" class="pin" type="password" inputmode="numeric" maxlength="6" value="202651" aria-label="PIN Modalità PRO" />
+            <button id="btnUnlockPro" type="button" class="btn-amber" style="min-height:38px; font-size:11px;">Sblocca PRO</button>
+          </div>
+          <button id="btnLockPro" type="button" class="hidden" style="min-height:38px; font-size:11px;">Torna Standard</button>
+        </div>
+        <div id="proDesc" class="small">Standard: scansione rete CAN, lettura totale (01–07, 09, 0A) e reset anomalie (04 / W-Bus).</div>
+      </div>
+
+      <div class="subtabs" id="diagSubTabs">
+        <button type="button" class="subtab active" data-sub="tree">Rete CAN</button>
+        <button type="button" class="subtab" data-sub="obd">OBD CAN</button>
+        <button type="button" class="subtab" data-sub="wbus">W-Bus</button>
+        <button type="button" class="subtab" data-sub="act">Attuatori</button>
+        <button type="button" class="subtab" data-sub="cfg">NVS FFF3</button>
+      </div>
+
+      <!-- SUB: RETE CAN & ALBERO ARCHITETTURA -->
+      <div id="sub-tree" class="col">
+        <div class="grid2">
+          <button id="btnAutoScanAll" type="button" class="btn-cyan" style="font-size:12px;">Scansiona Tutte le Centraline</button>
+          <button id="btnScanSelected" type="button" class="btn-emerald" style="font-size:12px;">Scansiona Centralina</button>
+        </div>
+        <div id="treeSummary" class="tile small mono" style="display:flex; justify-content:space-between; align-items:center;">
+          <span>Architettura VW T5.1 • 11 Nodi</span>
+          <strong id="treeStats" style="color:var(--cyan);">Premi Auto-Scan</strong>
+        </div>
+
+        <div id="canTreeContainer" class="col" style="gap:8px;"></div>
+
+        <!-- Scheda Ispettore Centralina Selezionata -->
+        <div id="ecuInspector" class="tile col" style="gap:8px;"></div>
+      </div>
+
+      <!-- SUB: OBD -->
+      <div id="sub-obd" class="col hidden">
+        <div class="grid2">
+          <button id="btnObdTotal" type="button" class="btn-emerald" style="font-size:12px;">Scan Totale CAN</button>
+          <button id="btnObdClear" type="button" class="btn-rose" style="font-size:12px;">Reset MIL (Mode 04)</button>
+        </div>
+        <div class="tile">
+          <div class="small mono" style="margin-bottom:6px;">Attiva singola Mode CAN (0x01 – 0x0A):</div>
+          <div id="obdModeGrid" class="grid5"></div>
+        </div>
+        <div class="tile mono" style="font-size:11px; display:flex; flex-direction:column; gap:4px;">
+          <div>DTC Confermato (03): <strong id="obdDtc">NONE</strong></div>
+          <div>DTC Pendente (07): <strong id="obdPend">NONE</strong></div>
+          <div>DTC Permanente (0A): <strong id="obdPerm">NONE</strong></div>
+          <div>Risposta Bus: <strong id="obdMr" style="color:var(--cyan);">READY</strong></div>
+        </div>
+        <div id="obdDecodedPanel"></div>
+        <div id="canResponsePanel"></div>
+      </div>
+
+      <!-- SUB: WBUS -->
+      <div id="sub-wbus" class="col hidden">
+        <div class="grid2">
+          <button id="btnWbusDiag" type="button" class="btn-amber" style="font-size:12px;">Leggi W-Bus (0x21)</button>
+          <button id="btnWbusClear" type="button" class="btn-rose" style="font-size:12px;">Reset Caldaia (0x24)</button>
+        </div>
+        <div id="wbusDecodedPanel"></div>
+      </div>
+
+      <!-- SUB: ATTUATORI -->
+      <div id="sub-act" class="col hidden">
+        <div id="actLocked" class="banner">Attuazione bloccata in <strong>Modalità STANDARD</strong>. Sblocca PRO (PIN 202651) per comandare relè e componenti W-Bus.</div>
+        <div id="actPanel" class="col hidden">
+          <div class="grid2">
+            <button type="button" data-cmd="TEST:FAN_5S">Relè 1 Ventola (5s)</button>
+            <button type="button" data-cmd="TEST:AUX_5S">Relè 2 Aux/Fari (5s)</button>
+            <button type="button" data-cmd="TEST:WBUS_V55_5S">Pompa V55 (5s)</button>
+            <button type="button" data-cmd="TEST:WBUS_FAN_5S">Soffiante 50% (5s)</button>
+            <button type="button" data-cmd="TEST:WBUS_GLOW_3S">Candeletta (3s)</button>
+            <button type="button" data-cmd="TEST:WBUS_V54_2S">Pompa V54 (2s)</button>
+          </div>
+          <button type="button" class="btn-rose" data-cmd="TEST:STOP">Arresto Immediato Test</button>
+        </div>
+      </div>
+
+      <!-- SUB: NVS PARAMS -->
+      <div id="sub-cfg" class="col hidden">
+        <div id="cfgLocked" class="banner">Scrittura NVS ESP32 (FFF3) bloccata in <strong>Modalità STANDARD</strong>. Sblocca PRO (PIN 202651).</div>
+        <div id="cfgPanel" class="col hidden" style="gap:6px;">
+          <div id="paramList" class="col" style="gap:6px;"></div>
+          <div style="display:flex; gap:8px; margin-top:4px;">
+            <button id="btnSaveNvs" type="button" class="btn-indigo" style="flex:1;">Scrivi NVS (FFF3)</button>
+            <button id="btnResetNvs" type="button">Default VW</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const SERVICE_UUID = "0000fff0-0000-1000-8000-00805f9b34fb";
+      const CHAR_CTRL = "0000fff1-0000-1000-8000-00805f9b34fb";
+      const CHAR_TELEM = "0000fff2-0000-1000-8000-00805f9b34fb";
+      const CHAR_CFG = "0000fff3-0000-1000-8000-00805f9b34fb";
+      const CHAR_DIAG = "0000fff4-0000-1000-8000-00805f9b34fb";
+      const OBD_MODES = [{"code":1,"hex":"01","name":"Mode 01 — Dati Live Motore","purpose":"Telemetria in tempo reale: RPM (0x0C), Temp. Liquido G62 (0x05), Velocità (0x0D), Carico (0x04), Tensione ECU (0x42).","pro":false},{"code":2,"hex":"02","name":"Mode 02 — Freeze Frame","purpose":"Istantanea dei sensori salvata dalla ECU nel momento esatto in cui si è verificato un guasto.","pro":false},{"code":3,"hex":"03","name":"Mode 03 — Errori Confermati (DTC)","purpose":"Legge i codici guasto memorizzati che hanno acceso la spia motore (MIL).","pro":false},{"code":4,"hex":"04","name":"Mode 04 — Reset Errori & MIL","purpose":"Cancella la memoria DTC confermati/pendenti, resetta il Freeze Frame e spegne la spia motore.","pro":false},{"code":5,"hex":"05","name":"Mode 05 — Test Sonde Lambda","purpose":"Monitoraggio sensori O2 su bus KWP legacy (su CAN ISO 15765-4 confluisce in Mode 06, attivabile a necessità).","pro":false},{"code":6,"hex":"06","name":"Mode 06 — Test Monitoraggio Sistemi","purpose":"Risultati specifici dei test interni (efficienza EGR, DPF, candelette, turbo) prima della soglia guasto.","pro":false},{"code":7,"hex":"07","name":"Mode 07 — Errori Pendenti (Pending)","purpose":"Anomalie rilevate durante l'ultimo ciclo di guida ma non ancora confermate su 2 cicli consecutivi.","pro":false},{"code":8,"hex":"08","name":"Mode 08 — Controllo Sistemi On-Board","purpose":"Attuazione bidirezionale OBD / UDS 0x2F Output Control / Webasto W-Bus 0x45 (bloccata in Standard per sicurezza).","pro":true},{"code":9,"hex":"09","name":"Mode 09 — Info Veicolo (VIN & ECU)","purpose":"Legge il numero di telaio VIN (PID 0x02) e l'ID calibrazione della centralina.","pro":false},{"code":10,"hex":"0A","name":"Mode 0A — Errori Permanenti (PDTC)","purpose":"Guasti legati alle emissioni non cancellabili con Mode 04: spariscono solo dopo guida senza errori.","pro":false}];
+      const WBUS_DTC = {"0":{"name":"Nessun Guasto","description":"Centralina Webasto in normale funzionamento.","severity":"info"},"1":{"name":"Mancata Accensione (No Start)","description":"Nessuna fiamma rilevata dopo i 2 cicli di accensione. Possibile aria nel circuito gasolio o candeletta incrostata.","severity":"critical"},"2":{"name":"Spegnimento Fiamma durante combustione","description":"La fiamma si è interrotta mentre il riscaldatore era a regime. Verificare alimentazione gasolio.","severity":"critical"},"3":{"name":"Sottotensione Batteria","description":"Tensione di alimentazione scesa sotto 10.2V per oltre 20 secondi.","severity":"warning"},"4":{"name":"Rilevamento Fiamma Prematuro","description":"Sensore fiamma rileva luce/calore prima dell'avvio del ciclo. Possibile sensore in corto.","severity":"warning"},"7":{"name":"Sovratemperatura Corpo Bruciatore","description":"Temperatura > 125°C. Pompa V55 bloccata o bolla d'aria nel circuito di raffreddamento.","severity":"critical"},"8":{"name":"Guasto Pompa Ricircolo Acqua (V55)","description":"Circuito aperto o anomalia elettrica pompa acqua V55.","severity":"critical"},"9":{"name":"Guasto Candeletta Incandescenza / Sensore Fiamma","description":"Resistenza candeletta fuori tolleranza (deve essere 0.3 - 0.6 Ohm).","severity":"critical"},"10":{"name":"Guasto Pompa Dosatrice Carburante (V54)","description":"Bobina pompa gasolio interrotta o in corto circuito.","severity":"critical"},"11":{"name":"Guasto Motore Ventola Combustione","description":"Ventola aria comburente bloccata o assorbimento anomalo.","severity":"critical"}};
+      const BOUNDS = {"heatingDurationMin":{"min":10,"max":45,"step":5},"lowVoltageCutoff":{"min":11.6,"max":12.2,"step":0.05},"hibernationVoltage":{"min":12.1,"max":12.45,"step":0.05},"fanDelayMinutes":{"min":2,"max":10,"step":1},"engineWarmShutoffTempC":{"min":60,"max":85,"step":5},"voltageCalibration":{"min":0.95,"max":1.05,"step":0.005}};
+      const DEFAULTS = {"heatingDurationMin":20,"lowVoltageCutoff":11.9,"hibernationVoltage":12.25,"fanDelayMinutes":7,"engineWarmShutoffTempC":70,"voltageCalibration":1};
+      const CAN_TREE = [{"id":"powertrain","title":"Powertrain CAN (Antriebs-CAN)","bitrate":"500 kbps · OBD-II Pin 6/14 (J1.7/J1.8)","wiringNote":"Bus alta velocità per motore, sicurezza attiva e trazione. Accessibile su 0x7DF/0x7E0–0x7EF e indirizzi UDS diretti.","ecus":[{"addressHex":"01","name":"Centralina Motore 2.0 TDI","vagModuleCode":"J623 · EDC17CP20","busId":"powertrain","protocol":"UDS / ISO 15765-4","canTxId":"0x7E0","canRxId":"0x7E8","description":"Gestione iniezione Common-Rail, turbocompressore VGT, valvola EGR N18, rigenerazione DPF e preriscaldo candelette.","sensors":[{"code":"G62","name":"Sensore Temp. Refrigerante","type":"sensor","pinOrBus":"OBD PID 0x05","nominalHint":"80–92 °C a regime"},{"code":"G28","name":"Sensore Giri Motore (Albero)","type":"sensor","pinOrBus":"OBD PID 0x0C","nominalHint":"780–830 RPM al minimo"},{"code":"G70","name":"Debimetro Massa Aria (MAF)","type":"sensor","pinOrBus":"OBD PID 0x10","nominalHint":"250–450 mg/hub minimo"},{"code":"G450","name":"Sensore Press. Differenziale DPF","type":"sensor","pinOrBus":"UDS 0x22","nominalHint":"< 15 hPa al minimo"},{"code":"N18","name":"Valvola Ricircolo Gas Scarico (EGR)","type":"actuator","pinOrBus":"PWM ECU","nominalHint":"Chiusa > 2800 RPM"},{"code":"Q10-Q13","name":"4x Candelette Cilindri (Modulo J179)","type":"actuator","pinOrBus":"4.4V PWM","nominalHint":"0.4–0.9 Ω ciascuna"}]},{"addressHex":"02","name":"Cambio Automatico DSG (se equipaggiato)","vagModuleCode":"J743 · DQ500 7M","busId":"powertrain","protocol":"UDS / ISO 15765-4","canTxId":"0x7E1","canRxId":"0x7E9","description":"Meccatronica doppia frizione a bagno d’olio; non presente su versioni con cambio manuale 5/6 marce.","sensors":[{"code":"G93","name":"Sensore Temperatura Olio DSG","type":"sensor","pinOrBus":"Meccatronica","nominalHint":"40–105 °C"},{"code":"G182","name":"Sensore Giri Ingresso Cambio","type":"sensor","pinOrBus":"Interno J743","nominalHint":"Sincrono con G28"},{"code":"N433-440","name":"Elettrovalvole Frizioni K1/K2","type":"actuator","pinOrBus":"Meccatronica","nominalHint":"3–12 bar pressione"}]},{"addressHex":"03","name":"ABS / ESP / Hill-Hold","vagModuleCode":"J104 · Bosch MK25A XT","busId":"powertrain","protocol":"VW TP 2.0 / UDS","canTxId":"0x713 / TP 0x03","canRxId":"0x77D","description":"Controllo stabilità ESP, antibloccaggio ruote, distribuzione elettronica frenata e segnale velocità su CAN.","sensors":[{"code":"G44-G47","name":"4x Sensori Velocità Ruota","type":"sensor","pinOrBus":"Ruote Ant/Post","nominalHint":"0–220 km/h coerenti"},{"code":"G85","name":"Sensore Angolo Sterzo","type":"sensor","pinOrBus":"Piantone","nominalHint":"0.0° a ruote dritte"},{"code":"G201","name":"Sensore Pressione Circuito Freni","type":"sensor","pinOrBus":"Gruppo ABS","nominalHint":"0 bar a riposo"},{"code":"V64","name":"Pompa Idraulica Ricircolo ABS","type":"actuator","pinOrBus":"Fus. SB2/SA","nominalHint":"Attiva solo su intervento"}]},{"addressHex":"15","name":"Centralina Airbag & Pretensionatori","vagModuleCode":"J234 · VW10","busId":"powertrain","protocol":"VW TP 2.0 / UDS","canTxId":"0x715 / TP 0x15","canRxId":"0x77F","description":"Gestione airbag frontali/laterali e avviso crash (sblocca porte e invia cut-off su bus in caso di urto).","sensors":[{"code":"G179/G180","name":"Sensori Crash Laterali Porte","type":"sensor","pinOrBus":"Porte Ant","nominalHint":"Stato OK"},{"code":"N95/N131","name":"Detonatori Conducente / Passeggero","type":"actuator","pinOrBus":"2.0–3.2 Ω","nominalHint":"Circuito chiuso OK"}]}]},{"id":"komfort","title":"CAN Gateway J519 & Komfort / Infotainment CAN","bitrate":"100 kbps (instradato da Gateway 19)","wiringNote":"Rete carrozzeria, clima, quadro strumenti e chiusura centralizzata. Raggiungibile via Gateway J519 su OBD-II.","ecus":[{"addressHex":"19","name":"CAN Gateway (Diagnosi & Routing)","vagModuleCode":"J533 (integrato in BCM J519)","busId":"komfort","protocol":"VW TP 2.0 / UDS","canTxId":"0x710 / TP 0x1F","canRxId":"0x77A","description":"Nodo centrale che collega Powertrain 500k, Komfort 100k, Quadro Strumenti e presa OBD-II J1962.","sensors":[{"code":"LIN-GW","name":"Lista Installazione Centraline","type":"interface","pinOrBus":"EEPROM Gateway","nominalHint":"01,03,08,09,15,17,18,19"},{"code":"SLEEP","name":"Supervisore Bus-Sleep (Standby)","type":"interface","pinOrBus":"Kl.30 / Kl.15","nominalHint":"Sleep entro 60s da chiave OFF"}]},{"addressHex":"09","name":"Centrale Elettrica BCM (T73b)","vagModuleCode":"J519 · PQ25 BCM","busId":"komfort","protocol":"VW TP 2.0 / UDS","canTxId":"0x70E / TP 0x09","canRxId":"0x778","description":"Gestisce serrature centralizzate (da cui preleviamo il trigger 3-click su T73b/38), luci, tergi e Kl.15.","sensors":[{"code":"T73b/38","name":"Impulsi Motore Chiusura (3-Click)","type":"actuator","pinOrBus":"Opto J1.4 -> IO33","nominalHint":"Impulso 12V 200ms su LOCK"},{"code":"F4/E1","name":"Comando Fari / Anabbaglianti","type":"actuator","pinOrBus":"Relè 2 Aux J1.6","nominalHint":"Pronto per automatismo fari"},{"code":"KL.15","name":"Segnale Quadro Acceso","type":"sensor","pinOrBus":"T73a/b","nominalHint":"12V con chiave su ON"}]},{"addressHex":"17","name":"Quadro Strumenti & Immobilizer","vagModuleCode":"J285 · Kombiinstrument","busId":"komfort","protocol":"VW TP 2.0 / UDS","canTxId":"0x714 / TP 0x17","canRxId":"0x77E","description":"Tachimetro, contagiri, spia MIL/candelette, temperatura esterna G17 e Immobilizer IV.","sensors":[{"code":"G17","name":"Sensore Temperatura Esterna","type":"sensor","pinOrBus":"Paraurti Ant","nominalHint":"Abilita Zuheizer OEM < 5 °C"},{"code":"G1","name":"Sensore Livello Gasolio Serbatoio","type":"sensor","pinOrBus":"Serbatoio","nominalHint":"Webasto si blocca in riserva"}]},{"addressHex":"08","name":"Climatizzazione Climatic / Climatronic","vagModuleCode":"J301 / J255","busId":"komfort","protocol":"VW TP 2.0 / UDS","canTxId":"0x744 / TP 0x08","canRxId":"0x7AE","description":"Modulo clima cabina. Su Climatic manuale la ventola V2 è commutata dal nostro Relè 1 40A (J1.5) a veicolo spento.","sensors":[{"code":"V2","name":"Ventola Abitacolo (Vel. 1–4)","type":"actuator","pinOrBus":"Relè 1 40A J1.5","nominalHint":"ON dopo 7m o >= 30 °C"},{"code":"G263","name":"Sensore Temperatura Evaporatore","type":"sensor","pinOrBus":"Gruppo Clima","nominalHint":"2–25 °C"}]},{"addressHex":"10","name":"Assistenza Parcheggio PDC (opz.)","vagModuleCode":"J446 · Parkhilfe","busId":"komfort","protocol":"VW TP 2.0 / UDS","canTxId":"0x74B / TP 0x10","canRxId":"0x7B5","description":"Sensori ultrasuoni anteriori e posteriori; si attiva con retromarcia o pulsante in plancia.","sensors":[{"code":"G203-206","name":"4x Capsule Ultrasuoni Post.","type":"sensor","pinOrBus":"Paraurti Post","nominalHint":"25–250 cm"},{"code":"H15","name":"Cicalino Acustico Posteriore","type":"actuator","pinOrBus":"Montante B/D","nominalHint":"Test tono OK"}]}]},{"id":"webasto_local","title":"Ramo Aux Webasto (W-Bus Diretto) & Controller ESP32","bitrate":"2400 baud 8E1 (J1.3) + ADC/GPIO PCB","wiringNote":"Sempre accessibile anche a quadro spento! Controllo diretto caldaia senza passare dal Gateway CAN.","ecus":[{"addressHex":"18","name":"Webasto Thermo Top C (Zuheizer -> Standheizung)","vagModuleCode":"J364 · 7E0 815 071","busId":"webasto_local","protocol":"W-Bus 2400 + TP 2.0","canTxId":"W-Bus X1.1 / TP 0x18","canRxId":"W-Bus 0x21","description":"Riscaldatore autonomo 5.0 kW. Via W-Bus (J1.3) accetta Start 0x44, Stop 0x22, Reset 0x24 e Test Attuatori 0x45.","sensors":[{"code":"Q8","name":"Candeletta / Sensore Fiamma","type":"actuator","pinOrBus":"W-Bus 0x45 (0x03)","nominalHint":"0.30–0.60 Ω a freddo"},{"code":"V55","name":"Pompa Ricircolo Acqua","type":"actuator","pinOrBus":"W-Bus 0x45 (0x04)","nominalHint":"~1.2A · Circolazione liquido"},{"code":"V54","name":"Pompa Dosatrice Gasolio","type":"actuator","pinOrBus":"W-Bus 0x45 (0x02)","nominalHint":"1.0–2.4 Hz a impulsi"},{"code":"V6","name":"Ventola Aria Comburente","type":"actuator","pinOrBus":"W-Bus 0x45 (0x01)","nominalHint":"0–100% PWM"},{"code":"G18","name":"Sensore Temp. Interno Caldaia","type":"sensor","pinOrBus":"W-Bus 0x21 0x04","nominalHint":"Cutoff sovratemp >125 °C"}]},{"addressHex":"FF","name":"Controller ESP32-WROOM-32E (Modulo Retrofit)","vagModuleCode":"PCB 72×46mm · v2.1 BLE+CAN","busId":"webasto_local","protocol":"Locale ESP32","canTxId":"TWAI IO23/19","canRxId":"BLE 0xFFF0","description":"Supervisore batteria, 3-click chiave, doppio relè 40A (Clima/Aux), ponte BLE 5.0 iPhone e scanner CAN/W-Bus.","sensors":[{"code":"ADC34","name":"Partitore Batteria 100k/22k","type":"sensor","pinOrBus":"GPIO 34","nominalHint":"Cutoff 11.90V / Sleep 12.25V"},{"code":"OPTO33","name":"Fotoaccoppiatore LTV-817S","type":"interface","pinOrBus":"GPIO 33 (EXT0)","nominalHint":"Sveglia da Deep Sleep su 1° click"},{"code":"RLY1/2","name":"Driver Relè Clima & Aux/Fari","type":"actuator","pinOrBus":"GPIO 25 / 26","nominalHint":"J1.5 & J1.6 (40A esterni)"}]}]}];
+      const DIAG_KB = {"P0401":{"code":"P0401","ecuAddress":"01","system":"ECU Motore 2.0 TDI (EDC17CP20)","severity":"warning","title":"Flusso Ricircolo Gas di Scarico (EGR) Insufficiente","fullDescription":"La centralina motore rileva una differenza tra massa aria aspirata attesa (MAF G70) e reale durante l’apertura della valvola EGR N18. Sul T5.1 (CAAB/CCHA/CFCA) è causato quasi sempre da incrostazioni carboniose sul fungo valvola o scambiatore EGR parzialmente ostruito.","quickSuggestions":["Controlla i dati live MAF (PID 0x10) al minimo: se restano alti (> 420 mg/hub) a EGR comandata aperta, il condotto è sporco o bloccato chiuso.","Verifica il connettore a 5 poli della valvola EGR N18 e i tubicini di depressione dello scambiatore.","Leggi Mode 02 (Freeze Frame) per vedere a quali RPM e temperatura liquido G62 è scattato il guasto."],"quickAction":{"label":"Leggi Freeze Frame (Mode 02)","command":"OBD_MODE:02"}},"P2002":{"code":"P2002","ecuAddress":"01","system":"Scarico / Filtro Antiparticolato DPF","severity":"critical","title":"Efficienza Filtro Antiparticolato (DPF) Sotto Soglia","fullDescription":"Il sensore di pressione differenziale G450 misura una contropressione anomala attraverso il DPF (troppo alta per intasamento o troppo bassa per filtro crepato/tubo rotto). Se ignorato può portare il motore in recovery (limitazione coppia).","quickSuggestions":["Ispeziona subito i 2 tubicini in gomma/metallo tra DPF e sensore G450 (spesso si fessurano vicino al turbo).","Verifica livello olio motore: rigenerazioni interrotte in città possono diluire l’olio con gasolio.","Con motore caldo > 70°C, esegui 20 minuti di marcia costante a 2200–2500 RPM in 4ª/5ª marcia per completare la rigenerazione."],"quickAction":{"label":"Controlla Monitor DPF (Mode 06)","command":"OBD_MODE:06"}},"P0671":{"code":"P0671","ecuAddress":"01","system":"Preriscaldo Diesel (Modulo J179)","severity":"warning","title":"Circuito Candeletta Cilindro 1 (Q10) Interrotto","fullDescription":"Il modulo candelette J179 ha rilevato circuito aperto o assorbimento fuori specifica sulla candeletta metallica/ceramica 4.4V del cilindro 1. Rende ruvido l’avviamento a freddo sotto i 5°C.","quickSuggestions":["Stacca la pipetta della candeletta 1 e misura la resistenza verso massa motore con multimetro: deve essere 0.4 – 1.0 Ω (se OL è bruciata).","ATTENZIONE prima di svitarla: spruzza sbloccante a motore tiepido e non superare la coppia di rottura (rischio grippaggio filettatura testata).","Usa il Webasto 15–20 min prima dell’avviamento mattutino per preriscaldare la testata e proteggere il motore."],"quickAction":{"label":"Verifica Errori Pendenti (Mode 07)","command":"OBD_MODE:07"}},"P0116":{"code":"P0116","ecuAddress":"01","system":"Circuito Raffreddamento Motore","severity":"warning","title":"Sensore Temperatura Liquido G62 Segnale Implausibile","fullDescription":"Lo scarto tra il sensore testa motore G62, il sensore uscita radiatore G83 o la temperatura ambiente G17 all’avviamento supera i limiti attesi dalla ECU. Può sballare tempi candelette, ventole radiatore e rigenerazione DPF.","quickSuggestions":["A motore freddo dopo una notte fermo, confronta G62 (Mode 01 PID 0x05) con la temp. esterna e col Webasto (W-Bus 0x21 0x04): devono coincidere entro ±3 °C.","Se G62 oscilla bruscamente o segna -40°C / +130°C a scatti, controlla il connettore verde/grigio a 2 poli per ossido.","Se resta sempre sotto 70–75°C in autostrada, valuta valvola termostatica aperta bloccata."],"quickAction":{"label":"Leggi Temp Live G62 (Mode 01)","command":"OBD_MODE:01"}},"P0299":{"code":"P0299","ecuAddress":"01","system":"Sovralimentazione Turbo VGT","severity":"critical","title":"Pressione Sovralimentazione Sotto Soglia (Underboost)","fullDescription":"La pressione reale nel collettore di aspirazione (MAP G31) è inferiore di oltre 200 mbar rispetto al target richiesto dalla ECU sotto carico, tipicamente in salita o accelerazione.","quickSuggestions":["Controlla manicotti intercooler e o-ring a innesto rapido per tagli o sfiati d’olio.","Verifica tenuta del tubicino depressione verso l’attuatore pneumatico VGT e la valvola N75.","Sulle versioni Biturbo 180 CV (CFCA), verifica la membrana della valvola bypass fra i due stadi."],"quickAction":{"label":"Leggi Freeze Frame (Mode 02)","command":"OBD_MODE:02"}},"U0100":{"code":"U0100","ecuAddress":"19","system":"Bus CAN Powertrain / Gateway","severity":"critical","title":"Perdita Comunicazione con Centralina Motore ECM (J623)","fullDescription":"Un nodo sulla rete CAN (tipicamente ABS, Quadro o Gateway) non riceve più i pacchetti ciclici dalla ECU motore.","quickSuggestions":["Verifica che il quadro strumenti sia acceso (Kl.15 ON) durante la scansione.","Controlla i fusibili alimentazione ECU nel vano batteria (SB/SC) e relè principale J317.","Verifica integrità coppia intrecciata CAN_H / CAN_L su J1.7–J1.8 (a batteria staccata, resistenza tra Pin 6 e Pin 14 OBD deve essere ~60 Ω)."],"quickAction":{"label":"Scansiona Gateway (19)","command":"ECU_SCAN:19"}},"00532":{"code":"00532","ecuAddress":"09","system":"Alimentazione Veicolo / BCM J519","severity":"warning","title":"Tensione Alimentazione B+ Bassa (Lower Limit Exceeded)","fullDescription":"La centralina BCM J519 o un modulo di bordo ha rilevato una caduta di tensione sotto ~10.5V (tipico durante avviamento invernale con batteria debole o morsetti ossidati).","quickSuggestions":["Controlla tensione a riposo nella scheda Telemetria: sotto 12.25V la batteria è scarica o solfatata.","Verifica serraggio morsetti batteria avviamento e treccia di massa telaio-motore.","L’ESP32 protegge automaticamente l’avviamento fermando il Webasto sotto 11.90V e ibernandosi sotto 12.25V."],"quickAction":{"label":"Azzera Errori BCM (09)","command":"ECU_SCAN:09"}},"00778":{"code":"00778","ecuAddress":"03","system":"ABS / ESP MK25A (Sensore G85)","severity":"warning","title":"Sensore Angolo Sterzo (G85) — Nessun Adattamento / Segnale","fullDescription":"Dopo uno scollegamento batteria prolungato, il sensore G85 perde lo zero calibrato finché non viene riallineato.","quickSuggestions":["Avvia il motore, gira il volante tutto a sinistra (finecorsa 2s), poi tutto a destra (2s), torna dritto e percorri 50 metri in rettilineo.","Se la spia ESP resta accesa, controlla il fusibile sensore piantone o la spirale airbag."],"quickAction":{"label":"Scansiona ABS/ESP (03)","command":"ECU_SCAN:03"}},"01207":{"code":"01207","ecuAddress":"19","system":"CAN Gateway -> Riscaldatore J364","severity":"info","title":"Modulo Riscaldatore Ausiliario (J364) — Stato Comunicazione Bus","fullDescription":"Il Gateway segnala un timeout o blocco software sul canale CAN/W-Bus del Webasto (frequente dopo 3 mancate accensioni consecutive o blocco caldaia).","quickSuggestions":["Apri la scheda W-Bus ed esegui la lettura guasti diretta 0x21 0x02 (funziona anche se bloccata via CAN).","Se presente blocco 0x01/0x07, invia Reset Caldaia W-Bus 0x24 e verifica pompa acqua V55 in Modalità PRO."],"quickAction":{"label":"Leggi W-Bus Webasto","command":"TEST:WBUS_DIAG"}},"0x01":{"code":"0x01","ecuAddress":"18","system":"Webasto Thermo Top C (Combustione)","severity":"critical","title":"Mancata Accensione Fiamma (No Start)","fullDescription":"Dopo 2 tentativi completi di preriscaldo candeletta e iniezione gasolio, il sensore fiamma non rileva combustione. Dopo 3 eventi consecutivi la centralina entra in blocco sicurezza (Heater Lockout).","quickSuggestions":["Controlla che il serbatoio NON sia in riserva (il pescante Webasto è più alto di quello motore per sicurezza).","In Modalità PRO, testa la pompa gasolio V54 (2s): devi udire chiaramente il \"tic-tic-tic\" ritmico sotto il pianale.","Invia Reset Caldaia W-Bus (0x24) per sbloccare il contatore guasti prima di riavviare."],"quickAction":{"label":"Test Pompa V54 (PRO)","command":"TEST:WBUS_V54_2S","requiresPro":true}},"0x02":{"code":"0x02","ecuAddress":"18","system":"Webasto Thermo Top C (Combustione)","severity":"critical","title":"Spegnimento Fiamma Durante Combustione","fullDescription":"La fiamma si è innescata regolarmente ma si è spenta durante la marcia a pieno/mezzo carico per bolle d’aria nel gasolio o aspirazione aria comburente ostruita.","quickSuggestions":["Controlla la tubazione gasolio trasparente vicino alla pompa V54 per eventuali micro-bolle d’aria.","Verifica che il tubo di scarico e il silenziatore aspirazione aria sotto il furgone non siano schiacciati o ostruiti da fango."],"quickAction":{"label":"Test Soffiante 50% (PRO)","command":"TEST:WBUS_FAN_5S","requiresPro":true}},"0x03":{"code":"0x03","ecuAddress":"18","system":"Webasto Thermo Top C (Alimentazione)","severity":"warning","title":"Sottotensione Interna Webasto (< 10.2V)","fullDescription":"La centralina interna Webasto ha misurato meno di 10.2V ai suoi morsetti per oltre 20 secondi durante la fase ad alto assorbimento della candeletta (~10A).","quickSuggestions":["Pulisci e verifica il fusibile da 20A del Webasto (SC23/sotto sedile) e la massa di potenza sulla scocca.","Confronta la tensione letta su App (partitore ADC34) con quella ai morsetti Webasto sotto carico candeletta."],"quickAction":{"label":"Reset Caldaia (0x24)","command":"CLEAR_DTC"}},"0x07":{"code":"0x07","ecuAddress":"18","system":"Webasto Thermo Top C (Idraulica)","severity":"critical","title":"Sovratemperatura Corpo Bruciatore (> 125 °C)","fullDescription":"Il liquido dentro lo scambiatore Webasto supera i 125°C perché il calore non viene smaltito verso il motore/radiatore abitacolo.","quickSuggestions":["Causa #1 su T5.1: spazzole della pompa acqua ausiliaria V55 usurate o girante bloccata.","Attiva Modalità PRO → \"Test Pompa V55 (5s)\": devi sentire il ronzio continuo dell’acqua nei tubi del Webasto.","Verifica che non ci siano bolle d’aria nel circuito refrigerante dopo lavori al motore."],"quickAction":{"label":"Test Pompa Acqua V55 (PRO)","command":"TEST:WBUS_V55_5S","requiresPro":true}},"0x08":{"code":"0x08","ecuAddress":"18","system":"Webasto Thermo Top C (Pompa V55)","severity":"critical","title":"Guasto Elettrico Pompa Ricircolo Acqua V55","fullDescription":"Circuito aperto o corto verso massa rilevato sul connettore a 2 poli della pompa V55 montata sul corpo riscaldatore.","quickSuggestions":["Verifica connettore pompa V55 sotto scocca (umidità/ossidazione pin).","Esegui Test V55 in Modalità PRO per verificare l’attivazione diretta."],"quickAction":{"label":"Test Pompa V55 (PRO)","command":"TEST:WBUS_V55_5S","requiresPro":true}},"0x09":{"code":"0x09","ecuAddress":"18","system":"Webasto Thermo Top C (Candeletta Q8)","severity":"critical","title":"Guasto Candeletta / Sensore Fiamma (0.3–0.6 Ω)","fullDescription":"La resistenza della candeletta ceramica (che funge anche da sensore fiamma PTC) è fuori tolleranza o interrotta.","quickSuggestions":["Esegui Test Candeletta 3s in Modalità PRO controllando il calo di tensione batteria (dovrebbe scendere di ~0.2–0.4V sotto assorbimento 10A).","Se non assorbe corrente, sostituire perno candeletta/camera combustione."],"quickAction":{"label":"Test Candeletta 3s (PRO)","command":"TEST:WBUS_GLOW_3S","requiresPro":true}},"0x0A":{"code":"0x0A","ecuAddress":"18","system":"Webasto Thermo Top C (Pompa V54)","severity":"critical","title":"Guasto Bobina Pompa Dosatrice Gasolio V54","fullDescription":"Circuito interrotto o in cortocircuito sul cablaggio tra Pin 6 connettore X1 Webasto e pompa dosatrice V54 vicino al serbatoio.","quickSuggestions":["Controlla continuità filo Blu/Verde dal connettore X1 Pin 6 fino alla pompa V54 (spesso tranciato da sassi/corrosione sotto scocca).","Misura resistenza bobina pompa V54: valore sano ~9–12 Ω."],"quickAction":{"label":"Test Pompa V54 (PRO)","command":"TEST:WBUS_V54_2S","requiresPro":true}},"0x0B":{"code":"0x0B","ecuAddress":"18","system":"Webasto Thermo Top C (Soffiante V6)","severity":"critical","title":"Guasto Motore Ventola Aria Comburente V6","fullDescription":"Motore turbina aria bruciatore bloccato meccanicamente o assorbimento anomalo.","quickSuggestions":["Esegui Test Soffiante 50% (5s) in Modalità PRO per verificare rotazione fluida e assenza di sfregamenti."],"quickAction":{"label":"Test Soffiante (PRO)","command":"TEST:WBUS_FAN_5S","requiresPro":true}}};
+      const AUTH_CFG = {"username":"dz744sd","salt":"vw-t51-webasto-v2","passwordHash":"2e9ea8f60ae881268cddcd1ab821306bc0242aac91b92a41b4413c5facbf3aaa","maxAttempts":3};
+      const LOCKOUT_STORAGE_KEY = "vw_t51_lockout_v1";
+
+      function sha256Hex(message) {
+        const bytes = new TextEncoder().encode(message);
+        const K = [
+          0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+          0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+          0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+          0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+          0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+          0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+          0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+          0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+        ];
+        const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+        const bitLen = bytes.length * 8;
+        const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+        const padded = new Uint8Array(paddedLen);
+        padded.set(bytes);
+        padded[bytes.length] = 0x80;
+        const view = new DataView(padded.buffer);
+        view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+        view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+        const W = new Uint32Array(64);
+        const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+        for (let offset = 0; offset < paddedLen; offset += 64) {
+          for (let i = 0; i < 16; i++) W[i] = view.getUint32(offset + i * 4, false);
+          for (let i = 16; i < 64; i++) {
+            const s0 = rotr(W[i - 15], 7) ^ rotr(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+            const s1 = rotr(W[i - 2], 17) ^ rotr(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+            W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+          }
+          let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+          for (let i = 0; i < 64; i++) {
+            const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            const ch = (e & f) ^ (~e & g);
+            const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+            const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const temp2 = (S0 + maj) >>> 0;
+            h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+          }
+          H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+          H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+        }
+        return H.map((w) => w.toString(16).padStart(8, "0")).join("");
+      }
+
+      function constantTimeEqualHex(a, b) {
+        if (!a || a.length !== b.length) return false;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return diff === 0;
+      }
+
+      function readLockState() {
+        try {
+          const raw = localStorage.getItem(LOCKOUT_STORAGE_KEY);
+          if (!raw) return { failedAttempts: 0, lockedUntilMs: 0 };
+          const obj = JSON.parse(raw);
+          return {
+            failedAttempts: Number(obj.failedAttempts) || 0,
+            lockedUntilMs: Number(obj.lockedUntilMs) || 0
+          };
+        } catch (_) {
+          return { failedAttempts: 0, lockedUntilMs: 0 };
+        }
+      }
+
+      function writeLockState(st) {
+        try { localStorage.setItem(LOCKOUT_STORAGE_KEY, JSON.stringify(st)); } catch (_) {}
+      }
+
+      function fmtSec(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+      }
+
+      function getLockSec(fails) {
+        if (fails < AUTH_CFG.maxAttempts) return 0;
+        const tier = fails - AUTH_CFG.maxAttempts;
+        if (tier === 0) return 30;
+        if (tier === 1) return 120;
+        return 900;
+      }
+
+      let isAuthenticated = false;
+      let lockTimer = null;
+
+      const state = {
+        connected: false,
+        demo: false,
+        pro: false,
+        heating: false,
+        duration: 20,
+        aux: false,
+        wifi: false,
+        stealth: false,
+        v: 12.6,
+        t: 14,
+        eng: false,
+        flame: false,
+        fan: false,
+        hz: 0,
+        dtc: "0x00",
+        obd: "NONE",
+        pend: "NONE",
+        perm: "NONE",
+        rpm: 0,
+        ecut: 14,
+        spd: 0,
+        mr: "READY",
+        activeSub: "tree",
+        selectedEcu: "01",
+        ecuScans: {},
+        params: Object.assign({}, DEFAULTS)
+      };
+
+      let bleDevice = null, cCtrl = null, cTelem = null, cCfg = null, cDiag = null;
+      let writeChain = Promise.resolve();
+      let noticeTimer = null;
+
+      const $ = (id) => document.getElementById(id);
+      const notify = (msg) => {
+        const box = $("noticeBox");
+        box.textContent = msg;
+        box.classList.remove("hidden");
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => box.classList.add("hidden"), 4200);
+      };
+
+      if (!navigator.bluetooth) {
+        $("safariAlert").classList.remove("hidden");
+      }
+
+      function getEcuByAddr(addr) {
+        for (const b of CAN_TREE) {
+          const hit = b.ecus.find((e) => e.addressHex === addr);
+          if (hit) return hit;
+        }
+        return CAN_TREE[0].ecus[0];
+      }
+
+      function lookupDtcDetail(codeInput) {
+        const norm = String(codeInput || "").trim().toUpperCase();
+        const hexKey = norm.startsWith("0X") ? "0x" + norm.slice(2) : norm;
+        if (DIAG_KB[hexKey]) return DIAG_KB[hexKey];
+        if (DIAG_KB[norm]) return DIAG_KB[norm];
+        return {
+          code: norm || "SCONOSCIUTO",
+          system: "Centralina VW T5.1",
+          severity: "warning",
+          title: "Codice Anomalia " + norm + " Rilevato",
+          fullDescription: "Codice diagnostico restituito dalla centralina su bus CAN. Consulta Freeze Frame (Mode 02) e verifica lo stato connettori/fusibili.",
+          quickSuggestions: [
+            "Esegui Mode 02 (Freeze Frame) per leggere RPM e temperatura al momento dell'anomalia.",
+            "Controlla tensione batteria e cablaggio del ramo prima del reset."
+          ],
+          quickAction: { label: "Leggi Freeze Frame (Mode 02)", command: "OBD_MODE:02" }
+        };
+      }
+
+      function decodeCanResp(rawResp) {
+        const r = String(rawResp || "READY").trim().toUpperCase();
+        if (r === "READY") {
+          return {
+            status: "ok",
+            title: "Bus Diagnostico Pronto (Standby)",
+            desc: "Transceiver CAN 500k (IC2 SN65HVD230) e linea W-Bus 2400 baud pronti per interrogare le centraline.",
+            tips: ["Premi 'Scansiona Tutte le Centraline' per interrogare l'intero albero VW T5.1."]
+          };
+        }
+        if (r.includes("PRO_REQ")) {
+          return {
+            status: "warn",
+            title: "Comando Riservato alla Modalità PRO",
+            desc: "Mode 08 e test attuatori sono bloccati in Modalità STANDARD per sicurezza.",
+            tips: ["Inserisci PIN 202651 e premi 'Sblocca PRO'."]
+          };
+        }
+        if (r.includes("NO_RESP") || r.includes("TIMEOUT")) {
+          return {
+            status: "warn",
+            title: "Nessuna Risposta dalla Centralina su CAN",
+            desc: "La centralina non ha risposto entro 180 ms (tipico se il quadro strumenti Kl.15 è spento).",
+            tips: [
+              "Gira la chiave in posizione Quadro ON (Kl.15 acceso) e ripeti la scansione.",
+              "La caldaia Webasto (18) è sempre leggibile 24/7 via W-Bus (J1.3)."
+            ]
+          };
+        }
+        if (r.includes("7F_") || r.includes("7F:")) {
+          const parts = r.split(/[:_]/);
+          const nrc = parts[parts.length - 1];
+          const map = {
+            "11": ["NRC 0x11 — Servizio Non Supportato", "Questa ECU non implementa il servizio richiesto.", "Usa Mode 01/02/03/06/07/09/0A su 2.0 TDI."],
+            "12": ["NRC 0x12 — Sotto-Funzione / PID Non Supportato", "PID non presente su questa versione motore.", "Avvia 'Scan Totale CAN' per i PID supportati."],
+            "22": ["NRC 0x22 — Condizioni Non Soddisfatte", "La centralina rifiuta l'operazione perché il motore è in moto o manca una condizione di sicurezza.", "Spegni il motore lasciando il solo quadro acceso (Kl.15 ON) e riprova."],
+            "33": ["NRC 0x33 — Accesso Sicurezza Richiesto", "Servizio protetto da Seed-Key costruttore VW.", "Usa lettura o reset errori standard."],
+            "78": ["NRC 0x78 — Risposta Multi-Frame in Corso", "La ECU sta inviando i dati estesi.", "Attendi 1 secondo il completamento ISO-TP."]
+          };
+          const info = map[nrc] || ["Risposta Negativa CAN (NRC 0x" + nrc + ")", "Rifiuto protocollare ISO 14229.", "Verifica quadro ON e riprova."];
+          return { status: "fault", title: info[0], desc: info[1], tips: [info[2]] };
+        }
+        if (r.startsWith("M04:MIL_OK")) {
+          return {
+            status: "ok",
+            title: "Mode 04 — DTC e Spia MIL Azzerati",
+            desc: "La centralina motore ha confermato la cancellazione di errori confermati, pendenti e Freeze Frame.",
+            tips: ["Eventuali guasti permanenti (Mode 0A) spariscono dopo un ciclo di guida regolare."]
+          };
+        }
+        return {
+          status: "ok",
+          title: "Risposta Valida CAN (" + r + ")",
+          desc: "Frame ISO 15765-4 ricevuto regolarmente dal bus CAN 500 kbps.",
+          tips: ["Comunicazione sana su OBD_CAN_H / OBD_CAN_L."]
+        };
+      }
+
+      function enqueueWrite(charObj, text) {
+        if (!charObj) return Promise.resolve();
+        const task = async () => {
+          const bytes = new TextEncoder().encode(text);
+          if (typeof charObj.writeValueWithResponse === "function") {
+            await charObj.writeValueWithResponse(bytes);
+          } else {
+            await charObj.writeValue(bytes);
+          }
+        };
+        const next = writeChain.then(task, task);
+        writeChain = next.catch(() => {});
+        return next;
+      }
+
+      async function sendCtrl(cmd) {
+        if (state.connected && cCtrl) {
+          try {
+            await enqueueWrite(cCtrl, cmd);
+            notify("TX BLE -> " + cmd);
+          } catch (err) {
+            notify("Errore invio BLE: " + (err && err.message ? err.message : err));
+          }
+          return;
+        }
+        if (state.demo) {
+          simulateCmd(cmd);
+          return;
+        }
+        notify("Collega l'ESP32 via BLE o attiva Demo per provare i comandi.");
+      }
+
+      function buildDemoScanResult(addr) {
+        if (addr === "FF") {
+          return { addressHex: "FF", reachable: true, protocol: "Locale ESP32", rxId: "BLE/NVS", dtcs: [], note: state.v.toFixed(2) + "V" };
+        }
+        if (addr === "18") {
+          const list = state.dtc && state.dtc !== "0x00" ? [state.dtc] : [];
+          return { addressHex: "18", reachable: true, protocol: "W-Bus 2400", rxId: "0x21", dtcs: list, note: "Sempre attivo 24/7" };
+        }
+        if (addr === "01") {
+          const list = state.obd && state.obd !== "NONE" ? [state.obd] : [];
+          return { addressHex: "01", reachable: true, protocol: "UDS 500k", rxId: "0x7E8", dtcs: list };
+        }
+        if (addr === "02") {
+          return { addressHex: "02", reachable: false, protocol: "UDS 500k", rxId: "0x7E9", dtcs: [], note: "Cambio manuale / Sleep" };
+        }
+        if (addr === "09") {
+          const lowBatt = state.v < 12.1 ? ["00532"] : [];
+          return { addressHex: "09", reachable: true, protocol: "TP 2.0", rxId: "0x778", dtcs: lowBatt };
+        }
+        return { addressHex: addr, reachable: true, protocol: addr === "03" || addr === "15" ? "TP 2.0" : "TP 2.0 GW", rxId: "0x77A", dtcs: [] };
+      }
+
+      function simulateCmd(cmd) {
+        if (cmd.startsWith("START")) {
+          state.heating = true; state.flame = true; state.hz = 1.6; state.t = Math.max(state.t, 34); state.v = 12.42;
+          notify("[DEMO] TX \"" + cmd + "\" -> Webasto AVVIATO");
+        } else if (cmd === "STOP") {
+          state.heating = false; state.flame = false; state.fan = false; state.hz = 0; state.v = 12.60;
+          notify("[DEMO] TX \"STOP\" -> Lavaggio camera");
+        } else if (cmd === "AUX:ON" || cmd === "AUX:OFF") {
+          state.aux = cmd === "AUX:ON";
+        } else if (cmd === "WIFI:ON" || cmd === "WIFI:OFF") {
+          state.wifi = cmd === "WIFI:ON";
+        } else if (cmd === "STEALTH:ON" || cmd === "STEALTH:OFF") {
+          state.stealth = cmd === "STEALTH:ON";
+        } else if (cmd === "PRO:UNLOCK:202651") {
+          state.pro = true; notify("[DEMO] Modalità PRO SBLOCCATA");
+        } else if (cmd === "PRO:LOCK") {
+          state.pro = false; notify("[DEMO] Ritorno a Modalità STANDARD");
+        } else if (cmd === "ECU_AUTOSCAN") {
+          CAN_TREE.forEach((b) => b.ecus.forEach((e) => {
+            state.ecuScans[e.addressHex] = buildDemoScanResult(e.addressHex);
+          }));
+          state.mr = "AUTOSCAN_11_ECU_OK";
+          notify("[DEMO] Auto-Scan completo di tutte le centraline VW T5.1 completato");
+        } else if (cmd.startsWith("ECU_SCAN:")) {
+          const addr = cmd.slice(9).trim().toUpperCase();
+          state.selectedEcu = addr;
+          state.ecuScans[addr] = buildDemoScanResult(addr);
+          state.mr = "ECU_" + addr + "_OK";
+          notify("[DEMO] Scansione centralina [" + addr + "] completata");
+        } else if (cmd === "OBD_TOTAL_SCAN") {
+          state.mr = "SCAN_01_02_03_06_07_09_0A_OK";
+          notify("[DEMO] Scan Totale CAN completato (01..0A)");
+        } else if (cmd === "OBD_CLEAR") {
+          state.obd = "NONE"; state.pend = "NONE"; state.perm = "NONE"; state.mr = "M04:MIL_OK";
+          if (state.ecuScans["01"]) state.ecuScans["01"].dtcs = [];
+          notify("[DEMO] Mode 04 -> DTC e spia MIL azzerati");
+        } else if (cmd.startsWith("OBD_MODE:")) {
+          const hx = cmd.slice(9);
+          if (hx === "08" && !state.pro) { state.mr = "M08:PRO_REQ"; notify("Mode 08 bloccata in STANDARD: sblocca PRO."); render(); return; }
+          state.mr = "M" + hx + ":4" + hx.slice(1) + "_02_00";
+          notify("[DEMO] Eseguita Mode " + hx + " su CAN 500k");
+        } else if (cmd === "CLEAR_DTC") {
+          state.dtc = "0x00";
+          if (state.ecuScans["18"]) state.ecuScans["18"].dtcs = [];
+          notify("[DEMO] W-Bus 0x24 -> Errori Webasto azzerati");
+        } else if (cmd === "TEST:WBUS_DIAG") {
+          notify("[DEMO] Lettura W-Bus 0x21 completata");
+        } else if (cmd.startsWith("TEST:")) {
+          if (!state.pro) { notify("Bloccato in STANDARD: sblocca PRO."); return; }
+          notify("[DEMO] Attuatore " + cmd + " attivo con auto-stop");
+        } else if (cmd === "PARAM:RESET") {
+          state.params = Object.assign({}, DEFAULTS);
+          notify("[DEMO] Parametri NVS ripristinati a Default VW");
+        }
+        render();
+      }
+
+      function applyDiagJson(raw) {
+        try {
+          const obj = JSON.parse(raw);
+          if (!obj || typeof obj.id !== "string") return;
+          const addr = obj.id.toUpperCase();
+          state.ecuScans[addr] = {
+            addressHex: addr,
+            reachable: obj.ok === 1 || obj.ok === true,
+            protocol: obj.p || "UDS",
+            rxId: obj.rx || "--",
+            dtcs: Array.isArray(obj.dtcs) ? obj.dtcs.map(String).filter((x) => x && x !== "NONE") : [],
+            note: obj.n || undefined
+          };
+          render();
+        } catch (_) {}
+      }
+
+      function applyTelemetryJson(raw) {
+        try {
+          const d = JSON.parse(raw);
+          if (d.v !== undefined) state.v = Number(d.v);
+          if (d.t !== undefined) state.t = Number(d.t);
+          state.flame = (d.fl ?? d.flame) == 1;
+          state.fan = (d.fn ?? d.fan) == 1;
+          state.aux = (d.ax ?? d.aux) == 1;
+          state.eng = (d.en ?? d.eng) == 1;
+          state.heating = state.flame;
+          if (d.h !== undefined || d.hz !== undefined) state.hz = Number(d.h ?? d.hz);
+          if (d.d || d.dtc) state.dtc = String(d.d ?? d.dtc);
+          state.obd = String(d.o ?? d.obd ?? "NONE");
+          state.pend = String(d.pd ?? d.pend ?? "NONE");
+          state.perm = String(d.pm ?? d.perm ?? "NONE");
+          if (d.r !== undefined || d.rpm !== undefined) state.rpm = Number(d.r ?? d.rpm);
+          state.ecut = Number(d.et ?? d.ecut ?? state.t);
+          state.spd = Number(d.sp ?? d.spd ?? 0);
+          state.pro = (d.pr ?? d.pro) == 1;
+          state.wifi = (d.wf ?? d.wifi) == 1;
+          if (d.m || d.mr) state.mr = String(d.m ?? d.mr);
+          render();
+        } catch (_) {}
+      }
+
+      function applyConfigJson(raw) {
+        try {
+          const c = JSON.parse(raw);
+          if (c.dur !== undefined) state.params.heatingDurationMin = Number(c.dur);
+          if (c.cut !== undefined) state.params.lowVoltageCutoff = Number(c.cut);
+          if (c.hib !== undefined) state.params.hibernationVoltage = Number(c.hib);
+          if (c.fanm !== undefined) state.params.fanDelayMinutes = Number(c.fanm);
+          if (c.warm !== undefined) state.params.engineWarmShutoffTempC = Number(c.warm);
+          if (c.vcal !== undefined) state.params.voltageCalibration = Number(c.vcal);
+          if (c.pro !== undefined) state.pro = c.pro == 1;
+          render();
+        } catch (_) {}
+      }
+
+      async function connectBle() {
+        if (!navigator.bluetooth) {
+          $("safariAlert").classList.remove("hidden");
+          notify("Usa Bluefy su iPhone o attiva Demo offline.");
+          return;
+        }
+        try {
+          bleDevice = await navigator.bluetooth.requestDevice({
+            filters: [{ services: [SERVICE_UUID] }, { namePrefix: "VW_T51" }],
+            optionalServices: [SERVICE_UUID]
+          });
+          bleDevice.addEventListener("gattserverdisconnected", () => {
+            state.connected = false; state.pro = false;
+            cCtrl = null; cTelem = null; cCfg = null; cDiag = null;
+            notify("Disconnesso da ESP32 (Modalità PRO ribloccata).");
+            render();
+          });
+          const server = await bleDevice.gatt.connect();
+          const service = await server.getPrimaryService(SERVICE_UUID);
+          cCtrl = await service.getCharacteristic(CHAR_CTRL);
+          cTelem = await service.getCharacteristic(CHAR_TELEM);
+          cCfg = await service.getCharacteristic(CHAR_CFG);
+
+          cTelem.addEventListener("characteristicvaluechanged", (ev) => {
+            applyTelemetryJson(new TextDecoder().decode(ev.target.value));
+          });
+          await cTelem.startNotifications();
+          applyTelemetryJson(new TextDecoder().decode(await cTelem.readValue()));
+
+          try {
+            cCfg.addEventListener("characteristicvaluechanged", (ev) => {
+              applyConfigJson(new TextDecoder().decode(ev.target.value));
+            });
+            await cCfg.startNotifications();
+          } catch (_) {}
+          applyConfigJson(new TextDecoder().decode(await cCfg.readValue()));
+
+          try {
+            cDiag = await service.getCharacteristic(CHAR_DIAG);
+            cDiag.addEventListener("characteristicvaluechanged", (ev) => {
+              applyDiagJson(new TextDecoder().decode(ev.target.value));
+            });
+            await cDiag.startNotifications();
+            applyDiagJson(new TextDecoder().decode(await cDiag.readValue()));
+          } catch (_) {
+            cDiag = null;
+          }
+
+          state.connected = true;
+          state.demo = false;
+          notify("Connesso via BLE a " + (bleDevice.name || "VW_T51_WEBASTO"));
+          render();
+        } catch (err) {
+          notify("Connessione BLE annullata: " + (err && err.message ? err.message : ""));
+        }
+      }
+
+      function renderDtcAnalysisBox(container, codeInput, emptyTitle, emptyDesc) {
+        container.innerHTML = "";
+        const norm = String(codeInput || "").trim().toUpperCase();
+        if (!norm || norm === "NONE" || norm === "0X00") {
+          const okBox = document.createElement("div");
+          okBox.className = "diag-box ok";
+          okBox.innerHTML = "<strong style='font-size:12px; color:#6ee7b7;'>" + emptyTitle + "</strong><div class='small'>" + emptyDesc + "</div>";
+          container.appendChild(okBox);
+          return;
+        }
+        const d = lookupDtcDetail(norm);
+        const box = document.createElement("div");
+        box.className = "diag-box " + (d.severity === "critical" ? "fault" : "warn");
+
+        const head = document.createElement("div");
+        head.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:8px;";
+        const titleEl = document.createElement("strong");
+        titleEl.style.fontSize = "12px";
+        titleEl.textContent = d.code + " — " + d.title;
+        const sysBadge = document.createElement("span");
+        sysBadge.className = "badge " + (d.severity === "critical" ? "badge-fault" : "badge-warn");
+        sysBadge.textContent = d.system;
+        head.append(titleEl, sysBadge);
+
+        const descEl = document.createElement("div");
+        descEl.className = "small";
+        descEl.style.color = "#e2e8f0";
+        descEl.textContent = d.fullDescription;
+
+        const suggLbl = document.createElement("div");
+        suggLbl.style.cssText = "font-size:10px; font-weight:700; color:#fcd34d; text-transform:uppercase;";
+        suggLbl.textContent = "Suggerimenti Rapidi:";
+
+        const ul = document.createElement("ul");
+        ul.className = "sugg-list";
+        (d.quickSuggestions || []).forEach((s) => {
+          const li = document.createElement("li");
+          li.textContent = s;
+          ul.appendChild(li);
+        });
+
+        box.append(head, descEl, suggLbl, ul);
+
+        if (d.quickAction) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = d.quickAction.requiresPro ? "btn-amber" : "btn-cyan";
+          btn.style.fontSize = "11px";
+          btn.textContent = "Azione Rapida: " + d.quickAction.label;
+          btn.onclick = () => {
+            if (d.quickAction.requiresPro && !state.pro) {
+              notify("Richiede Modalità PRO (PIN 202651).");
+              return;
+            }
+            sendCtrl(d.quickAction.command);
+          };
+          box.appendChild(btn);
+        }
+        container.appendChild(box);
+      }
+
+      function renderCanResponseBox() {
+        const boxWrap = $("canResponsePanel");
+        boxWrap.innerHTML = "";
+        const dec = decodeCanResp(state.mr);
+        const box = document.createElement("div");
+        box.className = "diag-box " + (dec.status === "ok" ? "ok" : dec.status === "fault" ? "fault" : "warn");
+        const title = document.createElement("strong");
+        title.style.fontSize = "12px";
+        title.textContent = dec.title;
+        const desc = document.createElement("div");
+        desc.className = "small";
+        desc.style.color = "#e2e8f0";
+        desc.textContent = dec.desc;
+        const ul = document.createElement("ul");
+        ul.className = "sugg-list";
+        dec.tips.forEach((t) => {
+          const li = document.createElement("li");
+          li.textContent = t;
+          ul.appendChild(li);
+        });
+        box.append(title, desc, ul);
+        boxWrap.appendChild(box);
+      }
+
+      function renderCanTree() {
+        const container = $("canTreeContainer");
+        container.innerHTML = "";
+        const scanKeys = Object.keys(state.ecuScans);
+        if (scanKeys.length > 0) {
+          const okCount = scanKeys.filter((k) => state.ecuScans[k].reachable).length;
+          const faultCount = scanKeys.reduce((acc, k) => acc + state.ecuScans[k].dtcs.length, 0);
+          $("treeStats").textContent = okCount + "/" + scanKeys.length + " OK • " + faultCount + " Guasti";
+        } else {
+          $("treeStats").textContent = "Premi Auto-Scan";
+        }
+
+        CAN_TREE.forEach((branch) => {
+          const branchEl = document.createElement("div");
+          branchEl.className = "bus-branch";
+
+          const head = document.createElement("div");
+          head.className = "bus-head";
+          const bt = document.createElement("div");
+          bt.className = "bus-title";
+          bt.textContent = branch.title;
+          const bm = document.createElement("div");
+          bm.className = "bus-meta";
+          bm.textContent = branch.bitrate;
+          head.append(bt, bm);
+
+          const list = document.createElement("div");
+          list.className = "tree-list";
+
+          branch.ecus.forEach((ecu) => {
+            const scan = state.ecuScans[ecu.addressHex];
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ecu-node" + (state.selectedEcu === ecu.addressHex ? " selected" : "");
+            btn.onclick = () => {
+              state.selectedEcu = ecu.addressHex;
+              renderCanTree();
+              renderEcuInspector();
+            };
+
+            const left = document.createElement("div");
+            left.style.cssText = "display:flex; align-items:center; gap:8px; min-width:0;";
+            const addrSpan = document.createElement("span");
+            addrSpan.className = "ecu-addr";
+            addrSpan.textContent = ecu.addressHex;
+
+            const nameWrap = document.createElement("div");
+            nameWrap.style.cssText = "min-width:0;";
+            const nm = document.createElement("div");
+            nm.style.cssText = "font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;";
+            nm.textContent = ecu.name;
+            const sub = document.createElement("div");
+            sub.className = "small mono";
+            sub.style.fontSize = "10px";
+            sub.textContent = ecu.vagModuleCode + " • " + ecu.sensors.length + " sensori";
+            nameWrap.append(nm, sub);
+            left.append(addrSpan, nameWrap);
+
+            const st = document.createElement("span");
+            if (!scan) {
+              st.className = "badge badge-idle";
+              st.textContent = "PRONTO";
+            } else if (!scan.reachable) {
+              st.className = "badge badge-warn";
+              st.textContent = "NO RESP";
+            } else if (scan.dtcs.length > 0) {
+              st.className = "badge badge-fault";
+              st.textContent = scan.dtcs.length + " DTC";
+            } else {
+              st.className = "badge badge-ok";
+              st.textContent = "OK";
+            }
+
+            btn.append(left, st);
+            list.appendChild(btn);
+          });
+
+          branchEl.append(head, list);
+          container.appendChild(branchEl);
+        });
+      }
+
+      function renderEcuInspector() {
+        const box = $("ecuInspector");
+        box.innerHTML = "";
+        const ecu = getEcuByAddr(state.selectedEcu);
+        const scan = state.ecuScans[ecu.addressHex];
+
+        const head = document.createElement("div");
+        head.style.cssText = "display:flex; justify-content:space-between; align-items:flex-start; gap:8px;";
+        const titleWrap = document.createElement("div");
+        titleWrap.innerHTML =
+          "<div class='mono' style='font-size:10px; color:#38bdf8;'>MODULO [" + ecu.addressHex + "] • " + ecu.protocol + "</div>" +
+          "<div style='font-size:13px; font-weight:800; margin-top:2px;'>" + ecu.name + "</div>" +
+          "<div class='small mono'>TX " + ecu.canTxId + " → RX " + ecu.canRxId + "</div>";
+        const btnOne = document.createElement("button");
+        btnOne.type = "button";
+        btnOne.className = "btn-emerald";
+        btnOne.style.cssText = "font-size:11px; min-height:36px; flex-shrink:0;";
+        btnOne.textContent = "Scansiona [" + ecu.addressHex + "]";
+        btnOne.onclick = () => sendCtrl("ECU_SCAN:" + ecu.addressHex);
+        head.append(titleWrap, btnOne);
+
+        const desc = document.createElement("div");
+        desc.className = "small";
+        desc.textContent = ecu.description;
+
+        box.append(head, desc);
+
+        // Diagnostic errors for this ECU
+        const diagArea = document.createElement("div");
+        if (scan && scan.dtcs.length > 0) {
+          renderDtcAnalysisBox(diagArea, scan.dtcs[0], "OK", "");
+        } else if (scan && !scan.reachable) {
+          renderDtcAnalysisBox(diagArea, "", "Nessuna Risposta da [" + ecu.addressHex + "]", scan.note || "Modulo non equipaggiato su questo T5.1 oppure quadro strumenti Kl.15 spento.");
+        } else if (scan && scan.reachable) {
+          renderDtcAnalysisBox(diagArea, "", "Centralina [" + ecu.addressHex + "] — 0 Guasti", "Comunicazione verificata su " + scan.protocol + " (" + scan.rxId + ").");
+        }
+        if (diagArea.childNodes.length > 0) box.appendChild(diagArea);
+
+        // Sensors & Actuators linked to this ECU
+        const sensHdr = document.createElement("div");
+        sensHdr.style.cssText = "font-size:10px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-top:2px;";
+        sensHdr.textContent = "Sensori & Attuatori Collegati (" + ecu.sensors.length + "):";
+        box.appendChild(sensHdr);
+
+        const sensList = document.createElement("div");
+        sensList.className = "col";
+        sensList.style.gap = "5px";
+        ecu.sensors.forEach((s) => {
+          const item = document.createElement("div");
+          item.className = "sensor-item";
+          const l = document.createElement("div");
+          l.innerHTML = "<strong class='mono' style='color:#67e8f9;'>" + s.code + "</strong> · " + s.name + "<div class='small mono' style='font-size:10px;'>" + s.pinOrBus + "</div>";
+          const r = document.createElement("span");
+          r.className = "badge badge-idle";
+          r.textContent = s.nominalHint;
+          item.append(l, r);
+          sensList.appendChild(item);
+        });
+        box.appendChild(sensList);
+      }
+
+      function render() {
+        const dot = $("connDot");
+        dot.className = "dot" + (state.connected ? " on" : state.demo ? " demo" : "");
+        $("connLabel").textContent = state.connected
+          ? "Connesso BLE • VW_T51_WEBASTO"
+          : state.demo
+          ? "Modalità Demo Attiva (Offline)"
+          : "Disconnesso (Bluefy Web-BLE)";
+        $("btnConnect").textContent = state.connected ? "Riconnetti" : "Connetti BLE";
+        $("btnDemo").className = state.demo ? "btn-amber" : "";
+
+        const pwr = $("btnPower");
+        pwr.className = "power-btn" + (state.heating ? " heating" : "");
+        $("powerLabel").textContent = state.heating ? "ARRESTA" : "AVVIA";
+        $("heaterStateText").textContent = state.heating ? "Webasto Thermo Top ATTIVO" : "Riscaldatore in STANDBY";
+        $("heaterSubText").textContent = "Durata ciclo: " + state.duration + " min";
+        $("durDisplay").textContent = state.duration + " min";
+        document.querySelectorAll("#durButtons button").forEach((b) => {
+          b.className = Number(b.dataset.dur) === state.duration ? "btn-primary" : "";
+        });
+
+        $("btnAux").textContent = state.aux ? "AUX: ON" : "AUX: OFF";
+        $("btnAux").className = state.aux ? "btn-amber" : "";
+        $("auxSub").textContent = state.aux ? "BOBINA 85 ATTIVA (GPIO 26)" : "OFF (GPIO 26 Standby)";
+
+        $("btnWifi").textContent = state.wifi ? "SPEGNI WI-FI" : "ATTIVA 10m";
+        $("btnWifi").className = state.wifi ? "btn-indigo" : "";
+        $("wifiSub").textContent = state.wifi ? "AP VW_T51_WEBASTO_OTA (192.168.4.1)" : "SPENTO (100% antenna a BLE)";
+
+        $("btnStealth").textContent = state.stealth ? "STEALTH: ON" : "STEALTH: OFF";
+        $("btnStealth").className = state.stealth ? "btn-emerald" : "";
+        $("stealthSub").textContent = state.stealth ? "Tutti i LED PCB spenti (0 mA)" : "LED di stato attivi";
+
+        $("telVolt").textContent = state.v.toFixed(2) + " V";
+        $("telVolt").style.color = state.v < 11.9 ? "var(--rose)" : "var(--emerald)";
+        $("telTemp").textContent = state.t + " °C";
+        $("telEng").textContent = state.eng ? "IN MOTO" : "SPENTO";
+        $("telFlame").textContent = state.flame ? "ACCESA (5.0 kW)" : "SPENTA";
+        $("telHz").textContent = state.hz.toFixed(1) + " Hz";
+        $("telFan").textContent = state.fan ? "ON (Climatic)" : "OFF";
+        $("telObdLive").textContent = state.rpm + " / " + state.ecut + "°C / " + state.spd;
+        $("telModeResp").textContent = state.mr;
+
+        $("proBadge").textContent = state.pro ? "MODALITÀ PRO ATTIVA" : "MODALITÀ STANDARD";
+        $("proBadge").style.color = state.pro ? "#fbbf24" : "#34d399";
+        $("proUnlockWrap").classList.toggle("hidden", state.pro);
+        $("btnLockPro").classList.toggle("hidden", !state.pro);
+        $("proDesc").textContent = state.pro
+          ? "PRO sbloccata: Mode 08, Test Attuatori e scrittura parametri NVS FFF3 abilitati."
+          : "Standard: scansione rete CAN, lettura totale (01–07, 09, 0A) e reset anomalie (04 / W-Bus).";
+
+        $("obdDtc").textContent = state.obd;
+        $("obdPend").textContent = state.pend;
+        $("obdPerm").textContent = state.perm;
+        $("obdMr").textContent = state.mr;
+
+        renderDtcAnalysisBox(
+          $("obdDecodedPanel"),
+          state.obd,
+          "Nessun Errore DTC Motore (Mode 03/07/0A)",
+          "Centralina ECU 2.0 TDI priva di codici anomalia attivi."
+        );
+        renderCanResponseBox();
+
+        const dtcNum = parseInt(state.dtc, 16) || 0;
+        const wbusFallback = WBUS_DTC[dtcNum] ? WBUS_DTC[dtcNum].description : "Centralina Webasto operativa.";
+        renderDtcAnalysisBox(
+          $("wbusDecodedPanel"),
+          state.dtc,
+          "Webasto 0x00 — Nessun Guasto",
+          wbusFallback
+        );
+
+        $("actLocked").classList.toggle("hidden", state.pro);
+        $("actPanel").classList.toggle("hidden", !state.pro);
+        $("cfgLocked").classList.toggle("hidden", state.pro);
+        $("cfgPanel").classList.toggle("hidden", !state.pro);
+
+        renderCanTree();
+        renderEcuInspector();
+        renderObdModes();
+        renderParams();
+      }
+
+      function renderObdModes() {
+        const grid = $("obdModeGrid");
+        grid.innerHTML = "";
+        OBD_MODES.forEach((m) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.style.fontSize = "11px";
+          btn.style.padding = "6px 4px";
+          btn.className = "mono";
+          btn.textContent = "M" + m.hex + (m.pro ? "★" : "");
+          btn.title = m.name;
+          btn.onclick = () => {
+            if (m.pro && !state.pro) {
+              notify("Mode " + m.hex + " richiede Modalità PRO (PIN 202651).");
+              return;
+            }
+            sendCtrl("OBD_MODE:" + m.hex);
+          };
+          grid.appendChild(btn);
+        });
+      }
+
+      const PARAM_META = [
+        ["heatingDurationMin", "Durata Ciclo", "m", 0],
+        ["lowVoltageCutoff", "Cutoff Carico", "V", 2],
+        ["hibernationVoltage", "Deep Sleep", "V", 2],
+        ["fanDelayMinutes", "Ritardo Ventola", "m", 0],
+        ["engineWarmShutoffTempC", "Shutoff Caldo", "°C", 0],
+        ["voltageCalibration", "Taratura ADC", "x", 3]
+      ];
+
+      function renderParams() {
+        const list = $("paramList");
+        list.innerHTML = "";
+        PARAM_META.forEach(([key, label, unit, dec]) => {
+          const row = document.createElement("div");
+          row.className = "param-row";
+          const b = BOUNDS[key];
+          const val = Number(state.params[key]);
+          const left = document.createElement("span");
+          left.textContent = label;
+          const right = document.createElement("div");
+          right.style.cssText = "display:flex; align-items:center; gap:8px;";
+
+          const minus = document.createElement("button");
+          minus.type = "button";
+          minus.className = "step-btn";
+          minus.textContent = "-";
+          minus.onclick = () => {
+            const next = Math.max(b.min, Math.min(b.max, val - b.step));
+            state.params[key] = Number(next.toFixed(dec));
+            renderParams();
+          };
+
+          const spanVal = document.createElement("strong");
+          spanVal.className = "mono";
+          spanVal.style.cssText = "min-width:58px; text-align:center; color:#a5b4fc;";
+          spanVal.textContent = val.toFixed(dec) + unit;
+
+          const plus = document.createElement("button");
+          plus.type = "button";
+          plus.className = "step-btn";
+          plus.textContent = "+";
+          plus.onclick = () => {
+            const next = Math.max(b.min, Math.min(b.max, val + b.step));
+            state.params[key] = Number(next.toFixed(dec));
+            renderParams();
+          };
+
+          right.append(minus, spanVal, plus);
+          row.append(left, right);
+          list.appendChild(row);
+        });
+      }
+
+      document.querySelectorAll(".tab").forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+          btn.classList.add("active");
+          const target = btn.dataset.tab;
+          ["control", "telemetry", "diagnostics"].forEach((id) => {
+            $("tab-" + id).classList.toggle("hidden", id !== target);
+          });
+        };
+      });
+
+      document.querySelectorAll("#diagSubTabs button").forEach((btn) => {
+        btn.onclick = () => {
+          const target = btn.dataset.sub;
+          state.activeSub = target;
+          document.querySelectorAll("#diagSubTabs button").forEach((b) => {
+            b.classList.toggle("active", b.dataset.sub === target);
+          });
+          ["tree", "obd", "wbus", "act", "cfg"].forEach((id) => {
+            $("sub-" + id).classList.toggle("hidden", id !== target);
+          });
+        };
+      });
+
+      $("btnConnect").onclick = connectBle;
+      $("btnDemo").onclick = () => {
+        state.demo = !state.demo;
+        notify(state.demo ? "Modalità Demo offline attivata." : "Modalità Demo disattivata.");
+        render();
+      };
+      $("btnPower").onclick = () => sendCtrl(state.heating ? "STOP" : "START:" + state.duration);
+      document.querySelectorAll("#durButtons button").forEach((b) => {
+        b.onclick = () => { state.duration = Number(b.dataset.dur); render(); };
+      });
+      $("btnAux").onclick = () => sendCtrl(state.aux ? "AUX:OFF" : "AUX:ON");
+      $("btnWifi").onclick = () => sendCtrl(state.wifi ? "WIFI:OFF" : "WIFI:ON");
+      $("btnStealth").onclick = () => sendCtrl(state.stealth ? "STEALTH:OFF" : "STEALTH:ON");
+      $("btnAutoScanAll").onclick = () => sendCtrl("ECU_AUTOSCAN");
+      $("btnScanSelected").onclick = () => sendCtrl("ECU_SCAN:" + state.selectedEcu);
+      $("btnObdTotal").onclick = () => sendCtrl("OBD_TOTAL_SCAN");
+      $("btnObdClear").onclick = () => sendCtrl("OBD_CLEAR");
+      $("btnWbusDiag").onclick = () => sendCtrl("TEST:WBUS_DIAG");
+      $("btnWbusClear").onclick = () => sendCtrl("CLEAR_DTC");
+
+      $("btnUnlockPro").onclick = () => {
+        const pin = $("proPin").value.trim();
+        if (pin !== "202651") {
+          notify("PIN errato: inserisci 202651.");
+          return;
+        }
+        if (state.connected && cCfg) {
+          enqueueWrite(cCfg, "PRO:UNLOCK:202651")
+            .then(() => { state.pro = true; notify("Modalità PRO sbloccata su ESP32!"); render(); })
+            .catch((e) => notify("Errore sblocco PRO: " + e));
+        } else {
+          sendCtrl("PRO:UNLOCK:202651");
+        }
+      };
+      $("btnLockPro").onclick = () => sendCtrl("PRO:LOCK");
+
+      document.querySelectorAll("#sub-act button[data-cmd]").forEach((btn) => {
+        btn.onclick = () => sendCtrl(btn.dataset.cmd);
+      });
+
+      $("btnSaveNvs").onclick = async () => {
+        if (!state.pro) { notify("Sblocca prima Modalità PRO."); return; }
+        const p = state.params;
+        const cmds = [
+          "SET:DUR=" + p.heatingDurationMin,
+          "SET:CUTOFF=" + Number(p.lowVoltageCutoff).toFixed(2),
+          "SET:HIB=" + Number(p.hibernationVoltage).toFixed(2),
+          "SET:FANDELAY=" + p.fanDelayMinutes,
+          "SET:WARMTEMP=" + p.engineWarmShutoffTempC,
+          "SET:VCAL=" + Number(p.voltageCalibration).toFixed(3)
+        ];
+        if (state.connected && cCfg) {
+          for (const c of cmds) { await enqueueWrite(cCfg, c); }
+          notify("Tutti i parametri salvati in memoria NVS ESP32 (FFF3)!");
+        } else if (state.demo) {
+          notify("[DEMO] Salvati in NVS: " + cmds.join(" • "));
+        } else {
+          notify("Collega l'ESP32 via BLE per scrivere in NVS.");
+        }
+      };
+
+      $("btnResetNvs").onclick = () => sendCtrl("PARAM:RESET");
+
+      function updateLoginUi(customMsg) {
+        const st = readLockState();
+        const now = Date.now();
+        const remSec = st.lockedUntilMs > now ? Math.ceil((st.lockedUntilMs - now) / 1000) : 0;
+        const locked = remSec > 0;
+        const remAttempts = Math.max(0, AUTH_CFG.maxAttempts - st.failedAttempts);
+        const badge = $("loginAttemptsBadge");
+        badge.textContent = locked ? ("BLOCCATO " + fmtSec(remSec)) : (remAttempts + "/" + AUTH_CFG.maxAttempts + " tentativi");
+        badge.className = "badge " + (locked ? "badge-fault" : remAttempts <= 1 ? "badge-warn" : "badge-ok");
+        $("loginUser").disabled = locked;
+        $("loginPass").disabled = locked;
+        $("btnLogin").disabled = locked;
+        $("btnLogin").textContent = locked ? ("Bloccato (" + fmtSec(remSec) + ")") : "Sblocca Applicazione";
+        $("btnLogin").style.opacity = locked ? "0.55" : "1";
+
+        const msgEl = $("loginMsg");
+        if (locked) {
+          msgEl.textContent = "Troppi tentativi errati. Accesso bloccato per " + fmtSec(remSec) + ".";
+          msgEl.classList.remove("hidden");
+          if (!lockTimer) {
+            lockTimer = setInterval(() => {
+              const cur = readLockState();
+              if (cur.lockedUntilMs <= Date.now()) {
+                clearInterval(lockTimer);
+                lockTimer = null;
+                updateLoginUi("Puoi riprovare ad accedere.");
+              } else {
+                updateLoginUi();
+              }
+            }, 1000);
+          }
+        } else if (customMsg) {
+          msgEl.textContent = customMsg;
+          msgEl.classList.remove("hidden");
+        } else {
+          msgEl.classList.add("hidden");
+        }
+      }
+
+      $("loginForm").onsubmit = (ev) => {
+        ev.preventDefault();
+        const st = readLockState();
+        const now = Date.now();
+        if (st.lockedUntilMs > now) {
+          updateLoginUi();
+          return;
+        }
+        const u = $("loginUser").value.trim().toLowerCase();
+        const p = $("loginPass").value;
+        if (!u || !p) {
+          updateLoginUi("Inserisci nome utente e password/PIN.");
+          return;
+        }
+        const h = sha256Hex(AUTH_CFG.salt + ":" + u + ":" + p);
+        const ok = constantTimeEqualHex(u, AUTH_CFG.username) && constantTimeEqualHex(h, AUTH_CFG.passwordHash);
+        if (ok) {
+          writeLockState({ failedAttempts: 0, lockedUntilMs: 0 });
+          if (lockTimer) { clearInterval(lockTimer); lockTimer = null; }
+          isAuthenticated = true;
+          $("loginPass").value = "";
+          $("loginGate").classList.add("hidden");
+          $("appShell").classList.remove("hidden");
+          render();
+        } else {
+          const fails = st.failedAttempts + 1;
+          const durSec = getLockSec(fails);
+          const nextState = {
+            failedAttempts: fails,
+            lockedUntilMs: durSec > 0 ? now + durSec * 1000 : 0
+          };
+          writeLockState(nextState);
+          $("loginPass").value = "";
+          if (durSec > 0) {
+            updateLoginUi();
+          } else {
+            const left = Math.max(0, AUTH_CFG.maxAttempts - fails);
+            updateLoginUi("Credenziali non valide. Tentativi rimasti prima del blocco: " + left + ".");
+          }
+        }
+      };
+
+      $("btnLockApp").onclick = () => {
+        isAuthenticated = false;
+        state.pro = false;
+        state.demo = false;
+        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+          try { bleDevice.gatt.disconnect(); } catch (_) {}
+        }
+        $("appShell").classList.add("hidden");
+        $("loginGate").classList.remove("hidden");
+        $("loginPass").value = "";
+        updateLoginUi();
+      };
+
+      updateLoginUi();
+      render();
+    })();
+  </script>
+</body>
+</html>
