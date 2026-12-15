@@ -10,7 +10,7 @@ Questa cartella contiene la Web App BLE autonoma (zero dipendenze esterne, zero 
 ## Funzionalità Diagnostiche Incluse
 - **Albero Architettura CAN VW T5.1 & Auto-Scan Centraline**: scansione completa di tutte le centraline (01 Motore, 02 DSG, 03 ABS/ESP, 08 Clima, 09 BCM, 10 PDC, 15 Airbag, 17 Quadro, 18 Webasto, 19 Gateway, FF ESP32) o scansione singola mirata con elenco sensori/attuatori per modulo.
 - **Descrizione Completa Errori, Risposte CAN (NRC ISO 14229) & Suggerimenti Rapidi** con azioni dirette 1-tap.
-- **Tutte le 10 Mode OBD-II CAN (0x01–0x0A)** + **W-Bus Webasto** + **Test Attuatori** + **Parametri NVS (0xFFF3)** in **Modalità STANDARD** e **Modalità PRO** (PIN `202651`).
+- **Tutte le 10 Mode OBD-II CAN (0x01–0x0A)** + **W-Bus Webasto** + **Test Attuatori** + **Parametri NVS (0xFFF3)** + **Aggiornamento Firmware OTA (Wi-Fi AP sbloccato da BLE)** in **Modalità STANDARD** e **Modalità PRO** (attivazione con 1 tap, senza PIN).
 
 ## Pubblicazione su GitHub Pages (2 minuti)
 1. Configura utente e password personale dal simulatore prima di esportare lo ZIP, così l'hash SHA-256 viene generato con le tue credenziali.

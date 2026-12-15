@@ -337,10 +337,7 @@
       <div class="tile col" style="gap:8px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
           <span id="proBadge" style="font-size:12px; font-weight:800; color:#34d399;">MODALITÀ STANDARD</span>
-          <div id="proUnlockWrap" style="display:flex; gap:6px; align-items:center;">
-            <input id="proPin" class="pin" type="password" inputmode="numeric" maxlength="6" value="202651" aria-label="PIN Modalità PRO" />
-            <button id="btnUnlockPro" type="button" class="btn-amber" style="min-height:38px; font-size:11px;">Sblocca PRO</button>
-          </div>
+          <button id="btnUnlockPro" type="button" class="btn-amber" style="min-height:38px; font-size:11px;">Attiva PRO</button>
           <button id="btnLockPro" type="button" class="hidden" style="min-height:38px; font-size:11px;">Torna Standard</button>
         </div>
         <div id="proDesc" class="small">Standard: scansione rete CAN, lettura totale (01–07, 09, 0A) e reset anomalie (04 / W-Bus).</div>
@@ -402,7 +399,7 @@
 
       <!-- SUB: ATTUATORI -->
       <div id="sub-act" class="col hidden">
-        <div id="actLocked" class="banner">Attuazione bloccata in <strong>Modalità STANDARD</strong>. Sblocca PRO (PIN 202651) per comandare relè e componenti W-Bus.</div>
+        <div id="actLocked" class="banner">Attuazione bloccata in <strong>Modalità STANDARD</strong>. Premi <strong>Attiva PRO</strong> per comandare relè e componenti W-Bus.</div>
         <div id="actPanel" class="col hidden">
           <div class="grid2">
             <button type="button" data-cmd="TEST:FAN_5S">Relè 1 Ventola (5s)</button>
@@ -416,14 +413,31 @@
         </div>
       </div>
 
-      <!-- SUB: NVS PARAMS -->
+      <!-- SUB: NVS PARAMS + MODALITA AGGIORNAMENTO FIRMWARE OTA -->
       <div id="sub-cfg" class="col hidden">
-        <div id="cfgLocked" class="banner">Scrittura NVS ESP32 (FFF3) bloccata in <strong>Modalità STANDARD</strong>. Sblocca PRO (PIN 202651).</div>
-        <div id="cfgPanel" class="col hidden" style="gap:6px;">
+        <div id="cfgLocked" class="banner">Scrittura NVS ESP32 (FFF3) e Aggiornamento Firmware OTA bloccati in <strong>Modalità STANDARD</strong>. Premi <strong>Attiva PRO</strong>.</div>
+        <div id="cfgPanel" class="col hidden" style="gap:8px;">
           <div id="paramList" class="col" style="gap:6px;"></div>
-          <div style="display:flex; gap:8px; margin-top:4px;">
+          <div style="display:flex; gap:8px; margin-top:2px;">
             <button id="btnSaveNvs" type="button" class="btn-indigo" style="flex:1;">Scrivi NVS (FFF3)</button>
             <button id="btnResetNvs" type="button">Default VW</button>
+          </div>
+
+          <div class="diag-box" style="margin-top:4px; border-color:rgba(99,102,241,0.45); background:rgba(30,41,59,0.45);">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <strong style="font-size:12px; color:#c7d2fe;">Modalità Aggiornamento Firmware (OTA)</strong>
+              <span id="otaBadge" class="badge badge-idle">DISATTIVO</span>
+            </div>
+            <div id="otaStatusText" class="small">
+              Sblocca l&apos;upload firmware su ESP32 via BLE e avvia simultaneamente l&apos;hotspot locale Wi-Fi (10 min, Standby &ge; 12.10V).
+            </div>
+            <button id="btnOtaToggle" type="button" class="btn-indigo" style="font-size:12px;">
+              Attiva Aggiornamento Firmware (BLE + Wi-Fi)
+            </button>
+            <div id="otaGuideBox" class="small hidden" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:9px;">
+              1. Collega il Wi-Fi dell&apos;iPhone a <strong class="mono" style="color:#a5b4fc;">VW_T51_WEBASTO_OTA</strong> (pass: <span class="mono">T51Webasto2026</span>)<br />
+              2. Apri <a href="http://192.168.4.1" target="_blank" rel="noopener" style="color:#67e8f9; font-weight:700;">http://192.168.4.1</a> in Safari/Bluefy e carica il file <span class="mono">.bin</span>.
+            </div>
           </div>
         </div>
       </div>
@@ -541,6 +555,7 @@
         duration: 20,
         aux: false,
         wifi: false,
+        ota: false,
         stealth: false,
         v: 12.6,
         t: 14,
@@ -620,8 +635,8 @@
           return {
             status: "warn",
             title: "Comando Riservato alla Modalità PRO",
-            desc: "Mode 08 e test attuatori sono bloccati in Modalità STANDARD per sicurezza.",
-            tips: ["Inserisci PIN 202651 e premi 'Sblocca PRO'."]
+            desc: "Mode 08, test attuatori e modalità OTA sono bloccati in Modalità STANDARD per sicurezza.",
+            tips: ["Premi il pulsante 'Attiva PRO' nella barra in alto."]
           };
         }
         if (r.includes("NO_RESP") || r.includes("TIMEOUT")) {
@@ -729,12 +744,22 @@
           state.aux = cmd === "AUX:ON";
         } else if (cmd === "WIFI:ON" || cmd === "WIFI:OFF") {
           state.wifi = cmd === "WIFI:ON";
+          if (!state.wifi) state.ota = false;
+        } else if (cmd === "OTA:ENABLE") {
+          if (!state.pro) { notify("Attiva prima Modalità PRO."); return; }
+          if (state.heating) { notify("Spegni prima il Webasto prima di attivare l'OTA."); return; }
+          if (state.v < 12.1) { notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
+          state.ota = true; state.wifi = true; state.mr = "OTA_READY";
+          notify("[DEMO] Aggiornamento Firmware SBLOCCATO + Wi-Fi AP attivo (192.168.4.1)");
+        } else if (cmd === "OTA:DISABLE") {
+          state.ota = false; state.wifi = false; state.mr = "OTA_OFF";
+          notify("[DEMO] Aggiornamento Firmware disattivato e Wi-Fi spento");
         } else if (cmd === "STEALTH:ON" || cmd === "STEALTH:OFF") {
           state.stealth = cmd === "STEALTH:ON";
-        } else if (cmd === "PRO:UNLOCK:202651") {
-          state.pro = true; notify("[DEMO] Modalità PRO SBLOCCATA");
-        } else if (cmd === "PRO:LOCK") {
-          state.pro = false; notify("[DEMO] Ritorno a Modalità STANDARD");
+        } else if (cmd === "PRO:ON" || cmd.startsWith("PRO:UNLOCK")) {
+          state.pro = true; notify("[DEMO] Modalità PRO ATTIVA (Attuatori, NVS e OTA abilitati)");
+        } else if (cmd === "PRO:LOCK" || cmd === "PRO:OFF") {
+          state.pro = false; state.ota = false; notify("[DEMO] Ritorno a Modalità STANDARD");
         } else if (cmd === "ECU_AUTOSCAN") {
           CAN_TREE.forEach((b) => b.ecus.forEach((e) => {
             state.ecuScans[e.addressHex] = buildDemoScanResult(e.addressHex);
@@ -811,7 +836,9 @@
           state.ecut = Number(d.et ?? d.ecut ?? state.t);
           state.spd = Number(d.sp ?? d.spd ?? 0);
           state.pro = (d.pr ?? d.pro) == 1;
-          state.wifi = (d.wf ?? d.wifi) == 1;
+          const wfNum = Number(d.wf ?? d.wifi ?? 0);
+          state.wifi = wfNum >= 1 || d.wf === true || d.wifi === true;
+          state.ota = (d.ot ?? d.ota) == 1 || wfNum === 2;
           if (d.m || d.mr) state.mr = String(d.m ?? d.mr);
           render();
         } catch (_) {}
@@ -827,6 +854,7 @@
           if (c.warm !== undefined) state.params.engineWarmShutoffTempC = Number(c.warm);
           if (c.vcal !== undefined) state.params.voltageCalibration = Number(c.vcal);
           if (c.pro !== undefined) state.pro = c.pro == 1;
+          if (c.ota !== undefined) state.ota = c.ota == 1;
           render();
         } catch (_) {}
       }
@@ -939,7 +967,7 @@
           btn.textContent = "Azione Rapida: " + d.quickAction.label;
           btn.onclick = () => {
             if (d.quickAction.requiresPro && !state.pro) {
-              notify("Richiede Modalità PRO (PIN 202651).");
+              notify("Richiede Modalità PRO: premi 'Attiva PRO'.");
               return;
             }
             sendCtrl(d.quickAction.command);
@@ -1143,7 +1171,9 @@
 
         $("btnWifi").textContent = state.wifi ? "SPEGNI WI-FI" : "ATTIVA 10m";
         $("btnWifi").className = state.wifi ? "btn-indigo" : "";
-        $("wifiSub").textContent = state.wifi ? "AP VW_T51_WEBASTO_OTA (192.168.4.1)" : "SPENTO (100% antenna a BLE)";
+        $("wifiSub").textContent = state.wifi
+          ? (state.ota ? "AP + OTA SBLOCCATO (192.168.4.1)" : "AP VW_T51_WEBASTO_OTA (192.168.4.1)")
+          : "SPENTO (100% antenna a BLE)";
 
         $("btnStealth").textContent = state.stealth ? "STEALTH: ON" : "STEALTH: OFF";
         $("btnStealth").className = state.stealth ? "btn-emerald" : "";
@@ -1161,11 +1191,20 @@
 
         $("proBadge").textContent = state.pro ? "MODALITÀ PRO ATTIVA" : "MODALITÀ STANDARD";
         $("proBadge").style.color = state.pro ? "#fbbf24" : "#34d399";
-        $("proUnlockWrap").classList.toggle("hidden", state.pro);
+        $("btnUnlockPro").classList.toggle("hidden", state.pro);
         $("btnLockPro").classList.toggle("hidden", !state.pro);
         $("proDesc").textContent = state.pro
-          ? "PRO sbloccata: Mode 08, Test Attuatori e scrittura parametri NVS FFF3 abilitati."
+          ? "PRO attiva: Mode 08, Test Attuatori, scrittura NVS FFF3 e Aggiornamento Firmware OTA abilitati."
           : "Standard: scansione rete CAN, lettura totale (01–07, 09, 0A) e reset anomalie (04 / W-Bus).";
+
+        const otaBadge = $("otaBadge");
+        otaBadge.textContent = state.ota ? "SBLOCCATO + WI-FI ON" : "DISATTIVO";
+        otaBadge.className = "badge " + (state.ota ? "badge-ok" : "badge-idle");
+        $("btnOtaToggle").textContent = state.ota
+          ? "Disattiva OTA & Spegni Wi-Fi"
+          : "Attiva Aggiornamento Firmware (BLE + Wi-Fi)";
+        $("btnOtaToggle").className = state.ota ? "btn-rose" : "btn-indigo";
+        $("otaGuideBox").classList.toggle("hidden", !state.ota);
 
         $("obdDtc").textContent = state.obd;
         $("obdPend").textContent = state.pend;
@@ -1213,7 +1252,7 @@
           btn.title = m.name;
           btn.onclick = () => {
             if (m.pro && !state.pro) {
-              notify("Mode " + m.hex + " richiede Modalità PRO (PIN 202651).");
+              notify("Mode " + m.hex + " richiede Modalità PRO: premi 'Attiva PRO'.");
               return;
             }
             sendCtrl("OBD_MODE:" + m.hex);
@@ -1320,20 +1359,42 @@
       $("btnWbusClear").onclick = () => sendCtrl("CLEAR_DTC");
 
       $("btnUnlockPro").onclick = () => {
-        const pin = $("proPin").value.trim();
-        if (pin !== "202651") {
-          notify("PIN errato: inserisci 202651.");
-          return;
-        }
         if (state.connected && cCfg) {
-          enqueueWrite(cCfg, "PRO:UNLOCK:202651")
-            .then(() => { state.pro = true; notify("Modalità PRO sbloccata su ESP32!"); render(); })
-            .catch((e) => notify("Errore sblocco PRO: " + e));
+          enqueueWrite(cCfg, "PRO:ON")
+            .then(() => { state.pro = true; notify("Modalità PRO attivata su ESP32!"); render(); })
+            .catch((e) => notify("Errore attivazione PRO: " + e));
         } else {
-          sendCtrl("PRO:UNLOCK:202651");
+          sendCtrl("PRO:ON");
         }
       };
       $("btnLockPro").onclick = () => sendCtrl("PRO:LOCK");
+
+      $("btnOtaToggle").onclick = () => {
+        if (state.ota) {
+          if (state.connected && cCfg) {
+            enqueueWrite(cCfg, "OTA:DISABLE")
+              .then(() => { state.ota = false; state.wifi = false; notify("Modalità OTA disattivata e Wi-Fi spento."); render(); })
+              .catch((e) => notify("Errore disattivazione OTA: " + e));
+          } else {
+            sendCtrl("OTA:DISABLE");
+          }
+          return;
+        }
+        if (!state.pro) { notify("Attiva prima Modalità PRO."); return; }
+        if (state.heating) { notify("Spegni prima il Webasto (Standby richiesto)."); return; }
+        if (state.v < 12.1) { notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
+        if (state.connected && cCfg) {
+          enqueueWrite(cCfg, "OTA:ENABLE")
+            .then(() => {
+              state.ota = true; state.wifi = true;
+              notify("Upload Firmware SBLOCCATO + Wi-Fi AP attivo su 192.168.4.1!");
+              render();
+            })
+            .catch((e) => notify("Errore attivazione OTA: " + e));
+        } else {
+          sendCtrl("OTA:ENABLE");
+        }
+      };
 
       document.querySelectorAll("#sub-act button[data-cmd]").forEach((btn) => {
         btn.onclick = () => sendCtrl(btn.dataset.cmd);
@@ -1446,6 +1507,8 @@
       $("btnLockApp").onclick = () => {
         isAuthenticated = false;
         state.pro = false;
+        state.ota = false;
+        state.wifi = false;
         state.demo = false;
         if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
           try { bleDevice.gatt.disconnect(); } catch (_) {}
