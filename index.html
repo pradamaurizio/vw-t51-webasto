@@ -127,6 +127,20 @@
       background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 12px;
     }
     .step-btn { min-height: 36px; width: 36px; padding: 0; font-size: 15px; font-weight: 800; }
+    .grid7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .day-btn {
+      min-height: 36px; padding: 4px 2px; font-size: 11px; border-radius: 9px;
+      border: 1px solid #334155; background: #020617; color: var(--muted); font-weight: 700;
+    }
+    .day-btn.active {
+      background: rgba(6,182,212,0.22); border-color: #22d3ee; color: #cffafe;
+    }
+    .time-input {
+      min-height: 40px; border-radius: 10px; border: 1px solid #334155;
+      background: #020617; color: #f8fafc; padding: 6px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; font-weight: 700;
+      color-scheme: dark;
+    }
     .hidden { display: none !important; }
     .small { font-size: 11px; color: var(--muted); line-height: 1.45; }
 
@@ -279,6 +293,44 @@
           <button type="button" data-dur="20">20m</button>
           <button type="button" data-dur="30">30m</button>
           <button type="button" data-dur="45">45m</button>
+        </div>
+      </div>
+
+      <div class="tile col" style="gap:8px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <div>
+            <div style="font-size:12px; font-weight:700;">Programmazione Mattutina (Clock ESP32)</div>
+            <div id="schedClockBadge" class="small mono" style="color:var(--cyan);">Clock non sincronizzato</div>
+          </div>
+          <button id="btnSchedToggle" type="button" style="min-height:36px; font-size:11px;">TIMER: OFF</button>
+        </div>
+
+        <div id="schedPowerAlert" class="banner hidden" style="border-color:rgba(244,63,94,0.5); background:rgba(136,19,55,0.28); color:#fecdd3; font-size:11px;">
+          <strong>Riaccensione / Stacco batteria rilevato:</strong> programmazione interrotta per sicurezza. Imposta nuovamente l&apos;orario e salva per riattivare.
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <label for="schedTimeInput" class="small" style="color:var(--text);">Ora avvio:</label>
+            <input id="schedTimeInput" class="time-input" type="time" value="07:00" />
+          </div>
+          <div style="display:flex; gap:5px;">
+            <button id="btnSchedWeek" type="button" style="min-height:36px; font-size:11px; padding:6px 9px;">Lun–Ven</button>
+            <button id="btnSchedAll" type="button" style="min-height:36px; font-size:11px; padding:6px 9px;">Tutti</button>
+          </div>
+        </div>
+
+        <div id="schedDayGrid" class="grid7" role="group" aria-label="Giorni attivi programmazione"></div>
+
+        <div class="small mono" style="display:flex; justify-content:space-between; gap:8px;">
+          <span id="schedDaysSummary">Giorni: Lun–Ven</span>
+          <span>Soglia auto: &ge;12.20V</span>
+        </div>
+
+        <button id="btnSchedSave" type="button" class="btn-cyan" style="font-size:12px;">Salva &amp; Attiva Programmazione</button>
+
+        <div class="small" style="font-size:10px; line-height:1.35;">
+          <strong style="color:var(--amber);">Priorità Chiave:</strong> i 3-click da telecomando hanno precedenza assoluta. Lascia manopola Climatic su Vel. 1–2 e caldo la sera.
         </div>
       </div>
 
@@ -574,7 +626,15 @@
         activeSub: "tree",
         selectedEcu: "01",
         ecuScans: {},
-        params: Object.assign({}, DEFAULTS)
+        params: Object.assign({}, DEFAULTS),
+        timeSynced: false,
+        espClockHm: "--:--",
+        schedEnabled: false,
+        schedHour: 7,
+        schedMinute: 0,
+        schedDaysMask: 31,
+        schedMinV: 12.2,
+        schedPowerLoss: false
       };
 
       let bleDevice = null, cCtrl = null, cTelem = null, cCfg = null, cDiag = null;
@@ -711,6 +771,23 @@
         notify("Collega l'ESP32 via BLE o attiva Demo per provare i comandi.");
       }
 
+      async function sendCfg(cmd) {
+        if (state.connected && cCfg) {
+          try {
+            await enqueueWrite(cCfg, cmd);
+            notify("TX NVS (FFF3) -> " + cmd);
+          } catch (err) {
+            notify("Errore invio FFF3: " + (err && err.message ? err.message : err));
+          }
+          return;
+        }
+        if (state.demo) {
+          simulateCmd(cmd);
+          return;
+        }
+        notify("Collega l'ESP32 via BLE o attiva Demo per configurare l'ESP32.");
+      }
+
       function buildDemoScanResult(addr) {
         if (addr === "FF") {
           return { addressHex: "FF", reachable: true, protocol: "Locale ESP32", rxId: "BLE/NVS", dtcs: [], note: state.v.toFixed(2) + "V" };
@@ -796,6 +873,24 @@
         } else if (cmd === "PARAM:RESET") {
           state.params = Object.assign({}, DEFAULTS);
           notify("[DEMO] Parametri NVS ripristinati a Default VW");
+        } else if (cmd.startsWith("TIME:")) {
+          const dNow = new Date();
+          state.timeSynced = true;
+          state.espClockHm = String(dNow.getHours()).padStart(2, "0") + ":" + String(dNow.getMinutes()).padStart(2, "0");
+          notify("[DEMO] Orologio ESP32 sincronizzato via BLE (" + state.espClockHm + ")");
+        } else if (cmd === "SCHED:OFF") {
+          state.schedEnabled = false;
+          state.schedPowerLoss = false;
+          notify("[DEMO] Programmazione mattutina disattivata");
+        } else if (cmd.startsWith("SCHED:SET=")) {
+          const parts = cmd.slice(10).split(",");
+          state.schedHour = Math.max(0, Math.min(23, Number(parts[1]) || 0));
+          state.schedMinute = Math.max(0, Math.min(59, Number(parts[2]) || 0));
+          state.schedDaysMask = Math.max(0, Math.min(127, Number(parts[3]) || 0));
+          state.schedMinV = Number(parts[4]) || 12.2;
+          state.schedEnabled = Number(parts[0]) === 1 && state.schedDaysMask > 0;
+          state.schedPowerLoss = false;
+          notify("[DEMO] Programmazione salvata (" + (state.schedEnabled ? "ATTIVA" : "OFF") + ")");
         }
         render();
       }
@@ -855,6 +950,14 @@
           if (c.vcal !== undefined) state.params.voltageCalibration = Number(c.vcal);
           if (c.pro !== undefined) state.pro = c.pro == 1;
           if (c.ota !== undefined) state.ota = c.ota == 1;
+          if (c.ts !== undefined) state.timeSynced = c.ts == 1;
+          if (typeof c.clk === "string") state.espClockHm = c.clk;
+          if (c.se !== undefined) state.schedEnabled = c.se == 1;
+          if (c.sh !== undefined) state.schedHour = Number(c.sh);
+          if (c.sm !== undefined) state.schedMinute = Number(c.sm);
+          if (c.sd !== undefined) state.schedDaysMask = Number(c.sd);
+          if (c.smv !== undefined) state.schedMinV = Number(c.smv);
+          if (c.sp !== undefined) state.schedPowerLoss = c.sp == 1;
           render();
         } catch (_) {}
       }
@@ -896,6 +999,14 @@
           } catch (_) {}
           applyConfigJson(new TextDecoder().decode(await cCfg.readValue()));
 
+          // Allineamento automatico data/ora su orologio interno ESP32 ad ogni connessione BLE
+          const dNow = new Date();
+          const timeCmd = "TIME:" + Math.floor(dNow.getTime() / 1000) + "," + (-dNow.getTimezoneOffset());
+          await enqueueWrite(cCfg, timeCmd);
+          try {
+            applyConfigJson(new TextDecoder().decode(await cCfg.readValue()));
+          } catch (_) {}
+
           try {
             cDiag = await service.getCharacteristic(CHAR_DIAG);
             cDiag.addEventListener("characteristicvaluechanged", (ev) => {
@@ -909,7 +1020,7 @@
 
           state.connected = true;
           state.demo = false;
-          notify("Connesso via BLE a " + (bleDevice.name || "VW_T51_WEBASTO"));
+          notify("Connesso via BLE + orologio ESP32 sincronizzato (" + (bleDevice.name || "VW_T51_WEBASTO") + ")");
           render();
         } catch (err) {
           notify("Connessione BLE annullata: " + (err && err.message ? err.message : ""));
@@ -1165,6 +1276,8 @@
           b.className = Number(b.dataset.dur) === state.duration ? "btn-primary" : "";
         });
 
+        renderSchedule();
+
         $("btnAux").textContent = state.aux ? "AUX: ON" : "AUX: OFF";
         $("btnAux").className = state.aux ? "btn-amber" : "";
         $("auxSub").textContent = state.aux ? "BOBINA 85 ATTIVA (GPIO 26)" : "OFF (GPIO 26 Standby)";
@@ -1338,16 +1451,79 @@
         };
       });
 
+      const DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+      function formatMaskIt(mask) {
+        const m = mask & 127;
+        if (m === 0) return "Nessun giorno";
+        if (m === 127) return "Tutti i giorni";
+        if (m === 31) return "Lun–Ven";
+        if (m === 96) return "Sab–Dom";
+        return DAY_NAMES.filter((_, i) => (m & (1 << i)) !== 0).join(", ");
+      }
+      function buildSchedCmd(en) {
+        const m = state.schedDaysMask & 127;
+        const active = (en && m > 0) ? 1 : 0;
+        return "SCHED:SET=" + active + "," + state.schedHour + "," + state.schedMinute + "," + m + "," + Number(state.schedMinV).toFixed(2);
+      }
+      function renderSchedule() {
+        $("schedClockBadge").textContent = state.schedPowerLoss
+          ? "Stacco batteria rilevato: programma interrotto"
+          : state.timeSynced
+          ? ("Clock ESP32 Sync: " + state.espClockHm)
+          : "Clock non sincronizzato (connetti BLE)";
+        $("schedPowerAlert").classList.toggle("hidden", !state.schedPowerLoss);
+
+        const isOn = state.schedEnabled && !state.schedPowerLoss;
+        $("btnSchedToggle").textContent = isOn ? "TIMER: ON" : "TIMER: OFF";
+        $("btnSchedToggle").className = isOn ? "btn-emerald" : "";
+
+        const hhMmVal = String(state.schedHour).padStart(2, "0") + ":" + String(state.schedMinute).padStart(2, "0");
+        if ($("schedTimeInput").value !== hhMmVal) $("schedTimeInput").value = hhMmVal;
+
+        const grid = $("schedDayGrid");
+        grid.innerHTML = "";
+        DAY_NAMES.forEach((lbl, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const on = (state.schedDaysMask & (1 << idx)) !== 0;
+          btn.className = "day-btn" + (on ? " active" : "");
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          btn.textContent = lbl;
+          btn.onclick = () => {
+            state.schedDaysMask ^= (1 << idx);
+            renderSchedule();
+          };
+          grid.appendChild(btn);
+        });
+        $("schedDaysSummary").textContent = "Giorni: " + formatMaskIt(state.schedDaysMask);
+      }
+
       $("btnConnect").onclick = connectBle;
       $("btnDemo").onclick = () => {
         state.demo = !state.demo;
-        notify(state.demo ? "Modalità Demo offline attivata." : "Modalità Demo disattivata.");
+        if (state.demo) {
+          const dNow = new Date();
+          state.timeSynced = true;
+          state.espClockHm = String(dNow.getHours()).padStart(2, "0") + ":" + String(dNow.getMinutes()).padStart(2, "0");
+        }
+        notify(state.demo ? "Modalità Demo offline attivata (Clock ESP32 sincronizzato)." : "Modalità Demo disattivata.");
         render();
       };
       $("btnPower").onclick = () => sendCtrl(state.heating ? "STOP" : "START:" + state.duration);
       document.querySelectorAll("#durButtons button").forEach((b) => {
         b.onclick = () => { state.duration = Number(b.dataset.dur); render(); };
       });
+      $("schedTimeInput").onchange = (ev) => {
+        const parts = String(ev.target.value || "").split(":");
+        if (parts.length === 2) {
+          state.schedHour = Math.max(0, Math.min(23, Number(parts[0]) || 0));
+          state.schedMinute = Math.max(0, Math.min(59, Number(parts[1]) || 0));
+        }
+      };
+      $("btnSchedWeek").onclick = () => { state.schedDaysMask = 31; renderSchedule(); };
+      $("btnSchedAll").onclick = () => { state.schedDaysMask = 127; renderSchedule(); };
+      $("btnSchedToggle").onclick = () => sendCfg(buildSchedCmd(!state.schedEnabled));
+      $("btnSchedSave").onclick = () => sendCfg(buildSchedCmd(true));
       $("btnAux").onclick = () => sendCtrl(state.aux ? "AUX:OFF" : "AUX:ON");
       $("btnWifi").onclick = () => sendCtrl(state.wifi ? "WIFI:OFF" : "WIFI:ON");
       $("btnStealth").onclick = () => sendCtrl(state.stealth ? "STEALTH:OFF" : "STEALTH:ON");
