@@ -277,7 +277,7 @@
         </div>
         <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:5px;">
           <span id="hdrMaintBadge" class="badge badge-idle" title="Modalità operativa ESP32">&#x1F319; STEALTH (LED OFF)</span>
-          <span id="hdrWifiBadge" class="badge badge-ok hidden" style="color:#a5b4fc; border-color:rgba(99,102,241,0.5); background:rgba(49,46,129,0.35);" title="Hotspot Wi-Fi OTA attivo (192.168.4.1)">&#x1F4F6; WI-FI OTA ON</span>
+          <span id="hdrWifiBadge" class="badge badge-ok hidden" style="color:#a5b4fc; border-color:rgba(99,102,241,0.5); background:rgba(49,46,129,0.35);" title="Wi-Fi OTA attivo (1° STA 192.168.1.99 / AP 192.168.99.1)">&#x1F4F6; WI-FI OTA ON</span>
         </div>
       </div>
       <div style="display:flex; gap:5px; flex-shrink:0;">
@@ -548,8 +548,8 @@
               Attiva Aggiornamento Firmware (BLE + Wi-Fi)
             </button>
             <div id="otaGuideBox" class="small hidden" style="background:#020617; border:1px solid #334155; border-radius:10px; padding:9px;">
-              1. Collega il Wi-Fi dell&apos;iPhone a <strong class="mono" style="color:#a5b4fc;">VW_T51_WEBASTO_OTA</strong> (pass: <span class="mono">la tua password login</span> o <span class="mono">T51+PIN</span> se a 6 cifre)<br />
-              2. Apri <a href="http://192.168.4.1" target="_blank" rel="noopener" style="color:#67e8f9; font-weight:700;">http://192.168.4.1</a> in Safari/Bluefy e carica il file <span class="mono">.bin</span>.
+              1. <strong>Rete Casa (1° tentativo):</strong> apri <a href="http://192.168.1.99" target="_blank" rel="noopener" style="color:#67e8f9; font-weight:700;">http://192.168.1.99</a><br />
+              2. <strong>Fallback AP:</strong> se rete assente, Wi-Fi <strong class="mono" style="color:#a5b4fc;">VW_T51_WEBASTO_OTA</strong> (pass: <span class="mono">la tua password login</span>) e apri <a href="http://192.168.99.1" target="_blank" rel="noopener" style="color:#a5b4fc; font-weight:700;">http://192.168.99.1</a> per caricare il <span class="mono">.bin</span>.
             </div>
           </div>
         </div>
@@ -975,8 +975,8 @@
           if (state.heating) { pushDiagFeed("OTA", "warn", "Spegni prima il Webasto prima di attivare l'OTA."); notify("Spegni prima il Webasto prima di attivare l'OTA."); return; }
           if (state.v < 12.1) { pushDiagFeed("OTA", "warn", "Batteria < 12.10V: ricarica prima di aggiornare."); notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
           state.ota = true; state.wifi = true; state.mr = "OTA_READY";
-          pushDiagFeed("OTA WI-FI", "ok", "Aggiornamento Firmware SBLOCCATO + Wi-Fi AP attivo (192.168.4.1)");
-          notify("[DEMO] Aggiornamento Firmware SBLOCCATO + Wi-Fi AP attivo (192.168.4.1)");
+          pushDiagFeed("OTA WI-FI", "ok", "Upload SBLOCCATO: 1° STA 192.168.1.99 -> fallback AP 192.168.99.1");
+          notify("[DEMO] Upload SBLOCCATO: 1° STA 192.168.1.99 -> fallback AP 192.168.99.1");
         } else if (cmd === "OTA:DISABLE") {
           state.ota = false; state.wifi = false; state.mr = "OTA_OFF";
           pushDiagFeed("OTA WI-FI", "info", "Aggiornamento Firmware disattivato e Wi-Fi spento");
@@ -990,8 +990,8 @@
             state.wifi = true;
             state.ota = true;
             state.mr = "OTA_READY";
-            pushDiagFeed("MANUT.", "ok", "Manutenzione attiva: spie PCB accese + Wi-Fi OTA avviato (192.168.4.1)");
-            notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese + Wi-Fi OTA attivo (192.168.4.1)");
+            pushDiagFeed("MANUT.", "ok", "Manutenzione attiva: spie PCB + Wi-Fi OTA (STA 192.168.1.99 / AP 192.168.99.1)");
+            notify("[DEMO] Manutenzione (PRO) ON: Spie PCB + Wi-Fi OTA (192.168.1.99 / AP 192.168.99.1)");
           } else {
             pushDiagFeed("MANUT.", "warn", "Manutenzione attiva: spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=12.10V)");
             notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=12.10V)");
@@ -1816,8 +1816,8 @@
           enqueueWrite(cCfg, "OTA:ENABLE")
             .then(() => {
               state.ota = true; state.wifi = true;
-              pushDiagFeed("OTA WI-FI", "ok", "Upload Firmware SBLOCCATO + Wi-Fi AP attivo su 192.168.4.1!");
-              notify("Upload Firmware SBLOCCATO + Wi-Fi AP attivo su 192.168.4.1!");
+              pushDiagFeed("OTA WI-FI", "ok", "Upload SBLOCCATO: 1° STA 192.168.1.99 -> fallback AP 192.168.99.1!");
+              notify("Upload SBLOCCATO: 1° STA 192.168.1.99 -> fallback AP 192.168.99.1!");
               render();
             })
             .catch((e) => { pushDiagFeed("OTA WI-FI", "warn", "Errore attivazione OTA: " + e); notify("Errore attivazione OTA: " + e); });
