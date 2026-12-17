@@ -191,6 +191,32 @@
       margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px;
       font-size: 11px; color: #e2e8f0; line-height: 1.4;
     }
+    .diag-feed-panel {
+      position: sticky; top: 6px; z-index: 25;
+      background: rgba(11,18,34,0.96); backdrop-filter: blur(6px);
+      border: 1px solid #334155; border-radius: 12px; padding: 9px 10px;
+      display: flex; flex-direction: column; gap: 7px;
+      box-shadow: 0 8px 20px rgba(2,6,23,0.55);
+    }
+    .diag-feed-list {
+      max-height: 192px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
+      padding-right: 2px;
+    }
+    .diag-feed-item {
+      border-radius: 8px; padding: 6px 8px; font-size: 10.5px; line-height: 1.35;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      border: 1px solid var(--border); background: #020617; color: #cbd5e1;
+      display: flex; align-items: flex-start; gap: 6px;
+    }
+    .diag-feed-item.ok { border-color: rgba(16,185,129,0.55); background: rgba(6,78,59,0.32); color: #d1fae5; }
+    .diag-feed-item.info { border-color: rgba(6,182,212,0.55); background: rgba(14,116,144,0.28); color: #cffafe; }
+    .diag-feed-item.warn { border-color: rgba(245,158,11,0.55); background: rgba(120,53,15,0.34); color: #fef3c7; }
+    .diag-feed-item.inhibited { border-color: rgba(244,63,94,0.65); background: rgba(136,19,55,0.42); color: #ffe4e6; }
+    .diag-feed-src {
+      font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 5px;
+      background: rgba(2,6,23,0.65); border: 1px solid rgba(255,255,255,0.14);
+      white-space: nowrap; flex-shrink: 0;
+    }
 
     /* Startup Login Gate (Public Link Protection) */
     .login-shell {
@@ -271,7 +297,7 @@
     <nav class="tabs" aria-label="Sezioni App">
       <button type="button" class="tab active" data-tab="control">Riscaldatore</button>
       <button type="button" class="tab" data-tab="telemetry">Telemetria</button>
-      <button type="button" class="tab" data-tab="diagnostics">Diagnostica Pro</button>
+      <button type="button" class="tab" data-tab="diagnostics">Diagnostica</button>
     </nav>
 
     <!-- TAB 1: RISCALDATORE -->
@@ -364,7 +390,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: DIAGNOSTICA PRO / MANUTENZIONE -->
+    <!-- TAB 3: DIAGNOSTICA -->
     <section id="tab-diagnostics" class="card col hidden">
       <div class="tile col" style="gap:8px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
@@ -373,6 +399,20 @@
           <button id="btnLockPro" type="button" class="hidden" style="min-height:38px; font-size:11px;">Torna Standard</button>
         </div>
         <div id="proDesc" class="small">Standard: Stealth automatica (LED PCB spenti, Wi-Fi OFF), scansione rete CAN e reset anomalie.</div>
+      </div>
+
+      <div id="diagFeedbackCard" class="diag-feed-panel" aria-live="polite">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <strong style="font-size:11.5px;">Feedback Sessione</strong>
+            <span id="diagFeedCount" class="badge badge-idle">Pronto</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="small mono" style="font-size:9.5px;">Ultimi 3 &bull; scorri</span>
+            <button id="btnClearDiagFeed" type="button" style="min-height:26px; padding:2px 8px; font-size:10px;" disabled>Pulisci</button>
+          </div>
+        </div>
+        <div id="diagFeedList" class="diag-feed-list"></div>
       </div>
 
       <div class="subtabs" id="diagSubTabs">
@@ -481,8 +521,6 @@
               <strong style="color:#fda4af;">Supervisore Sicurezza ESP32:</strong> le letture <code>0x22</code> e gli attuatori non distruttivi (<code>0x2F</code> / <code>TP 2.0</code>) operano in sicurezza, mentre le funzioni ad alto rischio (hydrolock, &gt;650°C DPF, ABS, Airbag, Coding/Immo) sono <strong>inibite prima di scrivere sul bus CAN</strong> e mostrano l&apos;alternativa sicura.
             </div>
           </div>
-
-          <div id="actFeedbackBox" class="hidden"></div>
 
           <button type="button" class="btn-rose" data-cmd="TEST:STOP">Arresto Immediato Test</button>
         </div>
@@ -657,7 +695,8 @@
         schedMinute: 0,
         schedDaysMask: 31,
         schedMinV: 12.2,
-        schedPowerLoss: false
+        schedPowerLoss: false,
+        diagLog: []
       };
 
       let bleDevice = null, cCtrl = null, cTelem = null, cCfg = null, cDiag = null;
@@ -665,6 +704,46 @@
       let noticeTimer = null;
 
       const $ = (id) => document.getElementById(id);
+      const fmtClock = () => {
+        const d = new Date();
+        return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0");
+      };
+      const pushDiagFeed = (source, kind, text) => {
+        state.diagLog.unshift({ time: fmtClock(), source, kind, text });
+        if (state.diagLog.length > 50) state.diagLog.length = 50;
+        renderDiagFeed();
+      };
+      function renderDiagFeed() {
+        const list = $("diagFeedList");
+        const cnt = $("diagFeedCount");
+        const btnClr = $("btnClearDiagFeed");
+        if (!list || !cnt || !btnClr) return;
+        cnt.textContent = state.diagLog.length === 0 ? "Pronto" : state.diagLog.length + " msg";
+        btnClr.disabled = state.diagLog.length === 0;
+        list.innerHTML = "";
+        if (state.diagLog.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "diag-feed-item";
+          empty.textContent = "Pronto: esegui Auto-Scan, letture UDS 0x22 o test attuatori; i messaggi della sessione restano qui.";
+          list.appendChild(empty);
+          return;
+        }
+        state.diagLog.forEach((it) => {
+          const row = document.createElement("div");
+          row.className = "diag-feed-item " + (it.kind || "info");
+          const tm = document.createElement("span");
+          tm.style.cssText = "font-size:9px; opacity:0.75; flex-shrink:0;";
+          tm.textContent = it.time;
+          const src = document.createElement("span");
+          src.className = "diag-feed-src";
+          src.textContent = it.source;
+          const msg = document.createElement("span");
+          msg.style.wordBreak = "break-word";
+          msg.textContent = it.text;
+          row.append(tm, src, msg);
+          list.appendChild(row);
+        });
+      }
       const notify = (msg) => {
         const box = $("noticeBox");
         box.textContent = msg;
@@ -823,8 +902,13 @@
           try {
             await enqueueWrite(cCtrl, cmd);
             notify("TX BLE -> " + cmd);
+            if (cmd.startsWith("ECU_") || cmd.startsWith("OBD_") || cmd === "CLEAR_DTC" || cmd.startsWith("TEST:")) {
+              pushDiagFeed("BLE TX", "info", "Inviato comando diagnostico: " + cmd);
+            }
           } catch (err) {
-            notify("Errore invio BLE: " + (err && err.message ? err.message : err));
+            const errMsg = "Errore invio BLE: " + (err && err.message ? err.message : err);
+            notify(errMsg);
+            pushDiagFeed("BLE ERR", "inhibited", errMsg);
           }
           return;
         }
@@ -887,13 +971,15 @@
           state.wifi = cmd === "WIFI:ON";
           if (!state.wifi) state.ota = false;
         } else if (cmd === "OTA:ENABLE") {
-          if (!state.pro) { notify("Attiva prima Modalità PRO."); return; }
-          if (state.heating) { notify("Spegni prima il Webasto prima di attivare l'OTA."); return; }
-          if (state.v < 12.1) { notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
+          if (!state.pro) { pushDiagFeed("OTA", "warn", "Attiva prima la Modalità Manutenzione."); notify("Attiva prima Modalità Manutenzione."); return; }
+          if (state.heating) { pushDiagFeed("OTA", "warn", "Spegni prima il Webasto prima di attivare l'OTA."); notify("Spegni prima il Webasto prima di attivare l'OTA."); return; }
+          if (state.v < 12.1) { pushDiagFeed("OTA", "warn", "Batteria < 12.10V: ricarica prima di aggiornare."); notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
           state.ota = true; state.wifi = true; state.mr = "OTA_READY";
+          pushDiagFeed("OTA WI-FI", "ok", "Aggiornamento Firmware SBLOCCATO + Wi-Fi AP attivo (192.168.4.1)");
           notify("[DEMO] Aggiornamento Firmware SBLOCCATO + Wi-Fi AP attivo (192.168.4.1)");
         } else if (cmd === "OTA:DISABLE") {
           state.ota = false; state.wifi = false; state.mr = "OTA_OFF";
+          pushDiagFeed("OTA WI-FI", "info", "Aggiornamento Firmware disattivato e Wi-Fi spento");
           notify("[DEMO] Aggiornamento Firmware disattivato e Wi-Fi spento");
         } else if (cmd === "STEALTH:ON" || cmd === "STEALTH:OFF") {
           state.stealth = cmd === "STEALTH:ON";
@@ -904,8 +990,10 @@
             state.wifi = true;
             state.ota = true;
             state.mr = "OTA_READY";
+            pushDiagFeed("MANUT.", "ok", "Manutenzione attiva: spie PCB accese + Wi-Fi OTA avviato (192.168.4.1)");
             notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese + Wi-Fi OTA attivo (192.168.4.1)");
           } else {
+            pushDiagFeed("MANUT.", "warn", "Manutenzione attiva: spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=12.10V)");
             notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=12.10V)");
           }
         } else if (cmd === "PRO:LOCK" || cmd === "PRO:OFF") {
@@ -913,88 +1001,104 @@
           state.ota = false;
           state.wifi = false;
           state.stealth = true;
+          pushDiagFeed("STANDARD", "info", "Ritorno a Standard: Stealth automatica (LED OFF) + Wi-Fi spento");
           notify("[DEMO] Ritorno a Standard: Stealth automatica (LED OFF) + Wi-Fi spento");
         } else if (cmd === "ECU_AUTOSCAN") {
           CAN_TREE.forEach((b) => b.ecus.forEach((e) => {
             state.ecuScans[e.addressHex] = buildDemoScanResult(e.addressHex);
           }));
           state.mr = "AUTOSCAN_11_ECU_OK";
+          pushDiagFeed("CAN TREE", "ok", "Auto-Scan completo su 11 centraline VW T5.1 eseguito");
           notify("[DEMO] Auto-Scan completo di tutte le centraline VW T5.1 completato");
         } else if (cmd.startsWith("ECU_SCAN:")) {
           const addr = cmd.slice(9).trim().toUpperCase();
           state.selectedEcu = addr;
-          state.ecuScans[addr] = buildDemoScanResult(addr);
+          const res = buildDemoScanResult(addr);
+          state.ecuScans[addr] = res;
           state.mr = "ECU_" + addr + "_OK";
+          pushDiagFeed("ECU " + addr, res.reachable ? "ok" : "warn", res.reachable ? ("Centralina [" + addr + "] OK (" + res.dtcs.length + " guasti)") : ("Centralina [" + addr + "]: nessuna risposta"));
           notify("[DEMO] Scansione centralina [" + addr + "] completata");
         } else if (cmd === "OBD_TOTAL_SCAN") {
           state.mr = "SCAN_01_02_03_06_07_09_0A_OK";
+          pushDiagFeed("OBD CAN", "ok", "Scan Totale CAN completato (Mode 01..0A)");
           notify("[DEMO] Scan Totale CAN completato (01..0A)");
         } else if (cmd === "OBD_CLEAR") {
           state.obd = "NONE"; state.pend = "NONE"; state.perm = "NONE"; state.mr = "M04:MIL_OK";
           if (state.ecuScans["01"]) state.ecuScans["01"].dtcs = [];
+          pushDiagFeed("MODE 04", "ok", "DTC Motore e spia MIL azzerati");
           notify("[DEMO] Mode 04 -> DTC e spia MIL azzerati");
         } else if (cmd.startsWith("OBD_MODE:")) {
           const hx = cmd.slice(9);
-          if (hx === "08" && !state.pro) { state.mr = "M08:PRO_REQ"; notify("Mode 08 bloccata in STANDARD: attiva Manutenzione."); render(); return; }
+          if (hx === "08" && !state.pro) {
+            state.mr = "M08:PRO_REQ";
+            pushDiagFeed("MODE 08", "warn", "Mode 08 bloccata in STANDARD: attiva Manutenzione.");
+            notify("Mode 08 bloccata in STANDARD: attiva Manutenzione.");
+            render();
+            return;
+          }
           state.mr = "M" + hx + ":4" + hx.slice(1) + "_02_00";
+          pushDiagFeed("MODE " + hx, "ok", "Eseguita Mode 0x" + hx + " su CAN 500k");
           notify("[DEMO] Eseguita Mode " + hx + " su CAN 500k");
         } else if (cmd === "CLEAR_DTC") {
           state.dtc = "0x00";
           if (state.ecuScans["18"]) state.ecuScans["18"].dtcs = [];
+          pushDiagFeed("W-BUS 0x24", "ok", "Memoria guasti Webasto azzerata (0x00)");
           notify("[DEMO] W-Bus 0x24 -> Errori Webasto azzerati");
         } else if (cmd === "TEST:WBUS_DIAG") {
+          pushDiagFeed("W-BUS 0x21", "info", "Lettura diretta centralina Webasto completata");
           notify("[DEMO] Lettura W-Bus 0x21 completata");
         } else if (INHIBITED_CMD_INFO[cmd]) {
           const info = INHIBITED_CMD_INFO[cmd];
           state.mr = info.code;
-          showActFeedback("warn", info.code + " — " + info.msg);
+          pushDiagFeed("INIBITO", "inhibited", info.code + " — " + info.msg);
           notify(info.msg);
         } else if (cmd.startsWith("TEST:CAN_READ_")) {
-          if (!state.pro) { showActFeedback("warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
+          if (!state.pro) { pushDiagFeed("UDS 0x22", "warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
           if (state.v < 12.1) {
             state.mr = "UDS_2F_SAFE_BLK";
-            showActFeedback("warn", "Batteria < 12.10V: ricarica prima di leggere i DID UDS.");
+            pushDiagFeed("UDS 0x22", "warn", "Batteria < 12.10V: ricarica prima di leggere i DID UDS.");
             notify("[DEMO] Batteria < 12.10V: lettura UDS sospesa.");
           } else if (cmd === "TEST:CAN_READ_DPF") {
             state.mr = "UDS_22_OK_20F4_008E";
-            const msg = "[UDS 0x22] DPF Fuliggine 14.2 g • Ceneri 28.4 ml • Diff. G450 6 hPa (OK)";
-            showActFeedback("ok", msg);
+            const msg = "DPF Fuliggine 14.2 g • Ceneri 28.4 ml • Diff. G450 6 hPa (OK)";
+            pushDiagFeed("UDS 0x22", "ok", msg);
             notify("[DEMO] " + msg);
           } else if (cmd === "TEST:CAN_READ_INJ_DEV") {
             state.mr = "UDS_22_OK_1411_011D";
-            const msg = "[UDS 0x22] Bilancio Iniettori -0.18 / +0.09 / +0.21 / -0.12 mg/hub • Rail 285 bar";
-            showActFeedback("ok", msg);
+            const msg = "Bilancio Iniettori -0.18 / +0.09 / +0.21 / -0.12 mg/hub • Rail 285 bar";
+            pushDiagFeed("UDS 0x22", "ok", msg);
             notify("[DEMO] " + msg);
           } else {
             state.mr = "UDS_22_OK_2201_0078";
-            const msg = "[UDS 0x22] Capsule PDC ECU 10: Ant 142/148/155/140 cm • Post 210/195/190/215 cm";
-            showActFeedback("ok", msg);
+            const msg = "Capsule PDC ECU 10: Ant 142/148/155/140 cm • Post 210/195/190/215 cm";
+            pushDiagFeed("UDS 0x22", "ok", msg);
             notify("[DEMO] " + msg);
           }
         } else if (cmd.startsWith("TEST:CAN_") || cmd.startsWith("TEST:TP_")) {
-          if (!state.pro) { showActFeedback("warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
+          if (!state.pro) { pushDiagFeed("ATTUAT.", "warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
           if (state.heating || state.eng || state.v < 12.1) {
             state.mr = "UDS_2F_SAFE_BLK";
             const blkMsg = "Test CAN bloccato: richiede Webasto Standby, Motore Spento (Kl.15 ON) e >= 12.10V.";
-            showActFeedback("warn", blkMsg);
+            pushDiagFeed("SICUREZZA CAN", "warn", blkMsg);
             notify("[DEMO] " + blkMsg);
           } else if (cmd.startsWith("TEST:TP_")) {
             state.mr = "TP20_OK_" + cmd.replace("TEST:TP_", "");
-            const tpMsg = "[VW TP 2.0] " + cmd + " eseguito e canale chiuso (0xA8)";
-            showActFeedback("ok", tpMsg);
+            const tpMsg = cmd + " eseguito e canale chiuso (0xA8)";
+            pushDiagFeed("VW TP 2.0", "info", tpMsg);
             notify("[DEMO] " + tpMsg);
           } else {
             state.mr = "UDS_2F_OK_" + cmd.replace("TEST:CAN_", "");
-            const udsMsg = "[UDS 0x2F] " + cmd + " attivo breve + ReturnControlToECU (0x00)";
-            showActFeedback("ok", udsMsg);
+            const udsMsg = cmd + " attivo breve + ReturnControlToECU (0x00)";
+            pushDiagFeed("UDS 0x2F", "info", udsMsg);
             notify("[DEMO] " + udsMsg);
           }
         } else if (cmd.startsWith("TEST:")) {
-          if (!state.pro) { notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
-          showActFeedback("ok", "Attuatore " + cmd + " attivo con auto-stop di sicurezza.");
+          if (!state.pro) { pushDiagFeed("ATTUAT.", "warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
+          pushDiagFeed("W-BUS / RELÈ", "ok", "Attuatore " + cmd + " attivo con auto-stop di sicurezza.");
           notify("[DEMO] Attuatore " + cmd + " attivo con auto-stop");
         } else if (cmd === "PARAM:RESET") {
           state.params = Object.assign({}, DEFAULTS);
+          pushDiagFeed("NVS FFF3", "info", "Parametri NVS ripristinati a Default VW");
           notify("[DEMO] Parametri NVS ripristinati a Default VW");
         } else if (cmd.startsWith("TIME:")) {
           const dNow = new Date();
@@ -1023,14 +1127,17 @@
           const obj = JSON.parse(raw);
           if (!obj || typeof obj.id !== "string") return;
           const addr = obj.id.toUpperCase();
+          const ok = obj.ok === 1 || obj.ok === true;
+          const dtcs = Array.isArray(obj.dtcs) ? obj.dtcs.map(String).filter((x) => x && x !== "NONE") : [];
           state.ecuScans[addr] = {
             addressHex: addr,
-            reachable: obj.ok === 1 || obj.ok === true,
+            reachable: ok,
             protocol: obj.p || "UDS",
             rxId: obj.rx || "--",
-            dtcs: Array.isArray(obj.dtcs) ? obj.dtcs.map(String).filter((x) => x && x !== "NONE") : [],
+            dtcs,
             note: obj.n || undefined
           };
+          pushDiagFeed("ECU " + addr, ok ? (dtcs.length ? "warn" : "ok") : "warn", ok ? ("Risposta " + (obj.p || "CAN") + ": " + dtcs.length + " guasti.") : ("Nessuna risposta (" + (obj.n || "Timeout") + ")"));
           render();
         } catch (_) {}
       }
@@ -1038,6 +1145,7 @@
       function applyTelemetryJson(raw) {
         try {
           const d = JSON.parse(raw);
+          const prevMr = state.mr;
           if (d.v !== undefined) state.v = Number(d.v);
           if (d.t !== undefined) state.t = Number(d.t);
           state.flame = (d.fl ?? d.flame) == 1;
@@ -1058,6 +1166,10 @@
           state.wifi = wfNum >= 1 || d.wf === true || d.wifi === true;
           state.ota = (d.ot ?? d.ota) == 1 || wfNum === 2;
           if (d.m || d.mr) state.mr = String(d.m ?? d.mr);
+          if (state.connected && state.mr !== prevMr && state.mr !== "READY") {
+            const dec = decodeCanResp(state.mr);
+            pushDiagFeed(state.mr.slice(0, 12), state.mr.startsWith("CMD_INHIB") ? "inhibited" : dec.status === "ok" ? "ok" : "warn", dec.title + " — " + dec.desc);
+          }
           render();
         } catch (_) {}
       }
@@ -1469,6 +1581,7 @@
         renderEcuInspector();
         renderObdModes();
         renderParams();
+        renderDiagFeed();
       }
 
       function renderObdModes() {
@@ -1658,12 +1771,14 @@
               state.stealth = false;
               const otaOk = !state.heating && state.v >= 12.1;
               if (otaOk) { state.wifi = true; state.ota = true; }
-              notify(otaOk
+              const msg = otaOk
                 ? "Manutenzione (PRO) attivata: Spie PCB ON + Wi-Fi OTA avviato!"
-                : "Manutenzione (PRO) attivata: Spie PCB ON (Wi-Fi OTA richiede Standby >=12.10V).");
+                : "Manutenzione (PRO) attivata: Spie PCB ON (Wi-Fi OTA richiede Standby >=12.10V).";
+              pushDiagFeed("MANUT.", otaOk ? "ok" : "warn", msg);
+              notify(msg);
               render();
             })
-            .catch((e) => notify("Errore attivazione Manutenzione: " + e));
+            .catch((e) => { pushDiagFeed("MANUT.", "warn", "Errore attivazione Manutenzione: " + e); notify("Errore attivazione Manutenzione: " + e); });
         } else {
           sendCtrl("PRO:ON");
         }
@@ -1673,10 +1788,11 @@
           enqueueWrite(cCfg, "PRO:LOCK")
             .then(() => {
               state.pro = false; state.wifi = false; state.ota = false; state.stealth = true;
+              pushDiagFeed("STANDARD", "info", "Ritorno a Standard: Stealth automatica (LED OFF) & Wi-Fi spento.");
               notify("Ritorno a Standard: Stealth automatica (LED OFF) & Wi-Fi spento.");
               render();
             })
-            .catch((e) => notify("Errore blocco Manutenzione: " + e));
+            .catch((e) => { pushDiagFeed("STANDARD", "warn", "Errore blocco Manutenzione: " + e); notify("Errore blocco Manutenzione: " + e); });
         } else {
           sendCtrl("PRO:LOCK");
         }
@@ -1686,24 +1802,25 @@
         if (state.ota) {
           if (state.connected && cCfg) {
             enqueueWrite(cCfg, "OTA:DISABLE")
-              .then(() => { state.ota = false; state.wifi = false; notify("Modalità OTA disattivata e Wi-Fi spento."); render(); })
-              .catch((e) => notify("Errore disattivazione OTA: " + e));
+              .then(() => { state.ota = false; state.wifi = false; pushDiagFeed("OTA WI-FI", "info", "Modalità OTA disattivata e Wi-Fi spento."); notify("Modalità OTA disattivata e Wi-Fi spento."); render(); })
+              .catch((e) => { pushDiagFeed("OTA WI-FI", "warn", "Errore disattivazione OTA: " + e); notify("Errore disattivazione OTA: " + e); });
           } else {
             sendCtrl("OTA:DISABLE");
           }
           return;
         }
-        if (!state.pro) { notify("Attiva prima Modalità PRO."); return; }
-        if (state.heating) { notify("Spegni prima il Webasto (Standby richiesto)."); return; }
-        if (state.v < 12.1) { notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
+        if (!state.pro) { pushDiagFeed("OTA WI-FI", "warn", "Attiva prima Manutenzione."); notify("Attiva prima Manutenzione."); return; }
+        if (state.heating) { pushDiagFeed("OTA WI-FI", "warn", "Spegni prima il Webasto (Standby richiesto)."); notify("Spegni prima il Webasto (Standby richiesto)."); return; }
+        if (state.v < 12.1) { pushDiagFeed("OTA WI-FI", "warn", "Batteria < 12.10V: ricarica prima di aggiornare."); notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
         if (state.connected && cCfg) {
           enqueueWrite(cCfg, "OTA:ENABLE")
             .then(() => {
               state.ota = true; state.wifi = true;
+              pushDiagFeed("OTA WI-FI", "ok", "Upload Firmware SBLOCCATO + Wi-Fi AP attivo su 192.168.4.1!");
               notify("Upload Firmware SBLOCCATO + Wi-Fi AP attivo su 192.168.4.1!");
               render();
             })
-            .catch((e) => notify("Errore attivazione OTA: " + e));
+            .catch((e) => { pushDiagFeed("OTA WI-FI", "warn", "Errore attivazione OTA: " + e); notify("Errore attivazione OTA: " + e); });
         } else {
           sendCtrl("OTA:ENABLE");
         }
@@ -1732,13 +1849,10 @@
         }
       };
 
-      function showActFeedback(kind, text) {
-        const box = $("actFeedbackBox");
-        if (!box) return;
-        box.className = "diag-box " + (kind === "ok" ? "ok" : "warn");
-        box.textContent = text;
-        box.classList.remove("hidden");
-      }
+      $("btnClearDiagFeed").onclick = () => {
+        state.diagLog = [];
+        renderDiagFeed();
+      };
 
       document.querySelectorAll("#sub-act button[data-cmd]").forEach((btn) => {
         btn.onclick = () => {
@@ -1746,7 +1860,7 @@
           if (INHIBITED_CMD_INFO[cmd]) {
             const info = INHIBITED_CMD_INFO[cmd];
             state.mr = info.code;
-            showActFeedback("warn", info.code + " — " + info.msg);
+            pushDiagFeed("INIBITO", "inhibited", info.code + " — " + info.msg);
             notify(info.msg);
             renderCanResponseBox();
             return;
@@ -1756,7 +1870,7 @@
       });
 
       $("btnSaveNvs").onclick = async () => {
-        if (!state.pro) { notify("Sblocca prima Modalità PRO."); return; }
+        if (!state.pro) { pushDiagFeed("NVS FFF3", "warn", "Sblocca prima Manutenzione."); notify("Sblocca prima Manutenzione."); return; }
         const p = state.params;
         const cmds = [
           "SET:DUR=" + p.heatingDurationMin,
@@ -1768,8 +1882,10 @@
         ];
         if (state.connected && cCfg) {
           for (const c of cmds) { await enqueueWrite(cCfg, c); }
+          pushDiagFeed("NVS FFF3", "ok", "Parametri salvati in memoria NVS ESP32 (FFF3).");
           notify("Tutti i parametri salvati in memoria NVS ESP32 (FFF3)!");
         } else if (state.demo) {
+          pushDiagFeed("NVS FFF3", "ok", "Salvati in NVS: " + cmds.join(" • "));
           notify("[DEMO] Salvati in NVS: " + cmds.join(" • "));
         } else {
           notify("Collega l'ESP32 via BLE per scrivere in NVS.");
