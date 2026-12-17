@@ -249,6 +249,10 @@
           <span id="connDot" class="dot"></span>
           <span id="connLabel">Disconnesso (Bluefy Web-BLE)</span>
         </div>
+        <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:5px;">
+          <span id="hdrMaintBadge" class="badge badge-idle" title="Modalità operativa ESP32">&#x1F319; STEALTH (LED OFF)</span>
+          <span id="hdrWifiBadge" class="badge badge-ok hidden" style="color:#a5b4fc; border-color:rgba(99,102,241,0.5); background:rgba(49,46,129,0.35);" title="Hotspot Wi-Fi OTA attivo (192.168.4.1)">&#x1F4F6; WI-FI OTA ON</span>
+        </div>
       </div>
       <div style="display:flex; gap:5px; flex-shrink:0;">
         <button id="btnDemo" type="button" style="font-size:11px; padding:6px 9px; white-space:nowrap;">Demo</button>
@@ -265,12 +269,12 @@
     <div id="noticeBox" class="banner info hidden"></div>
 
     <nav class="tabs" aria-label="Sezioni App">
-      <button type="button" class="tab active" data-tab="control">Comandi</button>
+      <button type="button" class="tab active" data-tab="control">Riscaldatore</button>
       <button type="button" class="tab" data-tab="telemetry">Telemetria</button>
       <button type="button" class="tab" data-tab="diagnostics">Diagnostica Pro</button>
     </nav>
 
-    <!-- TAB 1: COMANDI -->
+    <!-- TAB 1: RISCALDATORE -->
     <section id="tab-control" class="card col">
       <div class="power-wrap">
         <button id="btnPower" type="button" class="power-btn">
@@ -333,30 +337,6 @@
           <strong style="color:var(--amber);">Priorità Chiave:</strong> i 3-click da telecomando hanno precedenza assoluta. Lascia manopola Climatic su Vel. 1–2 e caldo la sera.
         </div>
       </div>
-
-      <div class="tile" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <div>
-          <div style="font-size:12px; font-weight:700;">Relè 2 Aux / Fari Auto (J1.6)</div>
-          <div id="auxSub" class="small mono">OFF (GPIO 26 Standby)</div>
-        </div>
-        <button id="btnAux" type="button" style="font-size:11px;">AUX: OFF</button>
-      </div>
-
-      <div class="tile" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <div>
-          <div style="font-size:12px; font-weight:700;">Wi-Fi Secondario OTA (10 min)</div>
-          <div id="wifiSub" class="small mono">SPENTO (100% antenna a BLE)</div>
-        </div>
-        <button id="btnWifi" type="button" style="font-size:11px;">ATTIVA 10m</button>
-      </div>
-
-      <div class="tile" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <div>
-          <div style="font-size:12px; font-weight:700;">Modalità Notte Camper (LED OFF)</div>
-          <div id="stealthSub" class="small mono">LED di stato attivi</div>
-        </div>
-        <button id="btnStealth" type="button" style="font-size:11px;">STEALTH: OFF</button>
-      </div>
     </section>
 
     <!-- TAB 2: TELEMETRIA -->
@@ -384,15 +364,15 @@
       </div>
     </section>
 
-    <!-- TAB 3: DIAGNOSTICA PRO (RETE CAN TREE + OBD + WBUS + ATTUATORI + NVS) -->
+    <!-- TAB 3: DIAGNOSTICA PRO / MANUTENZIONE -->
     <section id="tab-diagnostics" class="card col hidden">
       <div class="tile col" style="gap:8px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-          <span id="proBadge" style="font-size:12px; font-weight:800; color:#34d399;">MODALITÀ STANDARD</span>
-          <button id="btnUnlockPro" type="button" class="btn-amber" style="min-height:38px; font-size:11px;">Attiva PRO</button>
+          <span id="proBadge" style="font-size:12px; font-weight:800; color:#34d399;">MODALITÀ STANDARD (Stealth)</span>
+          <button id="btnUnlockPro" type="button" class="btn-amber" style="min-height:38px; font-size:11px;">Attiva Manutenzione</button>
           <button id="btnLockPro" type="button" class="hidden" style="min-height:38px; font-size:11px;">Torna Standard</button>
         </div>
-        <div id="proDesc" class="small">Standard: scansione rete CAN, lettura totale (01–07, 09, 0A) e reset anomalie (04 / W-Bus).</div>
+        <div id="proDesc" class="small">Standard: Stealth automatica (LED PCB spenti, Wi-Fi OFF), scansione rete CAN e reset anomalie.</div>
       </div>
 
       <div class="subtabs" id="diagSubTabs">
@@ -451,8 +431,9 @@
 
       <!-- SUB: ATTUATORI -->
       <div id="sub-act" class="col hidden">
-        <div id="actLocked" class="banner">Attuazione bloccata in <strong>Modalità STANDARD</strong>. Premi <strong>Attiva PRO</strong> per comandare relè e componenti W-Bus.</div>
-        <div id="actPanel" class="col hidden">
+        <div id="actLocked" class="banner">Attuazione bloccata in <strong>Modalità STANDARD</strong>. Premi <strong>Attiva Manutenzione</strong> per comandare relè, Webasto e test CAN UDS.</div>
+        <div id="actPanel" class="col hidden" style="gap:10px;">
+          <div class="small mono" style="color:var(--cyan);">1. Webasto W-Bus &amp; Relè PCB (Diretti):</div>
           <div class="grid2">
             <button type="button" data-cmd="TEST:FAN_5S">Relè 1 Ventola (5s)</button>
             <button type="button" data-cmd="TEST:AUX_5S">Relè 2 Aux/Fari (5s)</button>
@@ -461,13 +442,55 @@
             <button type="button" data-cmd="TEST:WBUS_GLOW_3S">Candeletta (3s)</button>
             <button type="button" data-cmd="TEST:WBUS_V54_2S">Pompa V54 (2s)</button>
           </div>
+
+          <div class="tile col" style="gap:7px;">
+            <div class="small mono" style="color:var(--emerald);">2. Letture Avanzate UDS 0x22 (Sola Lettura • Rischio Zero):</div>
+            <div class="grid2">
+              <button type="button" data-cmd="TEST:CAN_READ_DPF" class="btn-emerald">DPF &amp; G450 (0x22 · 01)</button>
+              <button type="button" data-cmd="TEST:CAN_READ_INJ_DEV" class="btn-emerald">Corr. Iniettori (0x22 · 01)</button>
+              <button type="button" data-cmd="TEST:CAN_READ_PDC_DIST" class="btn-emerald" style="grid-column:1 / -1;">Distanza Capsule PDC cm (0x22 · ECU 10)</button>
+            </div>
+          </div>
+
+          <div class="tile col" style="gap:7px;">
+            <div class="small mono" style="color:var(--amber);">3. Attuatori Sicuri VW T5.1 (UDS 0x2F / VW TP 2.0 • Kl.15 ON, Motore OFF):</div>
+            <div class="grid2">
+              <button type="button" data-cmd="TEST:CAN_EGR_N18">EGR N18 (2s · 01)</button>
+              <button type="button" data-cmd="TEST:CAN_VGT_N75">Turbo VGT N75 (2s · 01)</button>
+              <button type="button" data-cmd="TEST:CAN_FAN_V7">Ventola Rad. V7 (3s · 01)</button>
+              <button type="button" data-cmd="TEST:CAN_GLOW_J179">Candelette J179 (2s · 01)</button>
+              <button type="button" data-cmd="TEST:CAN_FUEL_G6">Pompa G6 Spurgo (3s · 01)</button>
+              <button type="button" data-cmd="TEST:CAN_V157_FLAP">Farfalla V157 (2s · 01)</button>
+              <button type="button" data-cmd="TEST:TP_CLUSTER_SWEEP" class="btn-cyan">Quadro Lancette (TP 17)</button>
+              <button type="button" data-cmd="TEST:TP_BCM_LIGHTS" class="btn-cyan">BCM Frecce/Luci (TP 09)</button>
+              <button type="button" data-cmd="TEST:TP_CLIMA_V113" class="btn-cyan">Serranda V113 (TP 08)</button>
+              <button type="button" data-cmd="TEST:TP_PDC_BUZZER" class="btn-cyan">Cicalino PDC H15 (TP 10)</button>
+            </div>
+          </div>
+
+          <div class="tile col" style="gap:7px; border-color:rgba(244,63,94,0.45); background:rgba(76,5,25,0.22);">
+            <div class="small mono" style="color:#fda4af;">4. Funzioni Critiche Inibite per Sicurezza (Bloccate da ESP32):</div>
+            <div class="grid2">
+              <button type="button" data-cmd="TEST:CAN_INJ_CYL1" class="btn-rose">Iniettori N30–N33 (Inibito)</button>
+              <button type="button" data-cmd="TEST:INHIB_DPF_REGEN" class="btn-rose">Rigenerazione DPF Statica</button>
+              <button type="button" data-cmd="TEST:INHIB_ABS_MK25A" class="btn-rose">Spurgo ABS / Pompa V64</button>
+              <button type="button" data-cmd="TEST:INHIB_AIRBAG_15" class="btn-rose">Test Airbag / Pretensionatori</button>
+              <button type="button" data-cmd="TEST:INHIB_CODING_IMMO" class="btn-rose" style="grid-column:1 / -1;">Long Coding / Immobilizer / EEPROM (Inibito)</button>
+            </div>
+            <div class="small" style="font-size:10px; line-height:1.35; color:#fecdd3;">
+              <strong style="color:#fda4af;">Supervisore Sicurezza ESP32:</strong> le letture <code>0x22</code> e gli attuatori non distruttivi (<code>0x2F</code> / <code>TP 2.0</code>) operano in sicurezza, mentre le funzioni ad alto rischio (hydrolock, &gt;650°C DPF, ABS, Airbag, Coding/Immo) sono <strong>inibite prima di scrivere sul bus CAN</strong> e mostrano l&apos;alternativa sicura.
+            </div>
+          </div>
+
+          <div id="actFeedbackBox" class="hidden"></div>
+
           <button type="button" class="btn-rose" data-cmd="TEST:STOP">Arresto Immediato Test</button>
         </div>
       </div>
 
       <!-- SUB: NVS PARAMS + MODALITA AGGIORNAMENTO FIRMWARE OTA -->
       <div id="sub-cfg" class="col hidden">
-        <div id="cfgLocked" class="banner">Scrittura NVS ESP32 (FFF3) e Aggiornamento Firmware OTA bloccati in <strong>Modalità STANDARD</strong>. Premi <strong>Attiva PRO</strong>.</div>
+        <div id="cfgLocked" class="banner">Scrittura NVS ESP32 (FFF3) e Wi-Fi OTA bloccati in <strong>Modalità STANDARD</strong>. Premi <strong>Attiva Manutenzione</strong>.</div>
         <div id="cfgPanel" class="col hidden" style="gap:8px;">
           <div id="paramList" class="col" style="gap:6px;"></div>
           <div style="display:flex; gap:8px; margin-top:2px;">
@@ -608,7 +631,7 @@
         aux: false,
         wifi: false,
         ota: false,
-        stealth: false,
+        stealth: true,
         v: 12.6,
         t: 14,
         eng: false,
@@ -691,12 +714,20 @@
             tips: ["Premi 'Scansiona Tutte le Centraline' per interrogare l'intero albero VW T5.1."]
           };
         }
+        if (r.startsWith("CMD_INHIB")) {
+          return {
+            status: "warn",
+            title: "Comando Inibito dal Supervisore di Sicurezza ESP32",
+            desc: "Funzione critica (Iniettori N30–N33, Rigenerazione Statica DPF, Spurgo ABS, Airbag o Coding/Immobilizer) bloccata prima del bus CAN per sicurezza meccanica e termica.",
+            tips: ["Usa le letture passive UDS 0x22 (DPF / Correzioni Iniettori) o gli attuatori non distruttivi. Per operazioni critiche usa VCDS/ODIS cablato."]
+          };
+        }
         if (r.includes("PRO_REQ")) {
           return {
             status: "warn",
-            title: "Comando Riservato alla Modalità PRO",
-            desc: "Mode 08, test attuatori e modalità OTA sono bloccati in Modalità STANDARD per sicurezza.",
-            tips: ["Premi il pulsante 'Attiva PRO' nella barra in alto."]
+            title: "Comando Riservato alla Modalità Manutenzione (PRO)",
+            desc: "Mode 08, letture UDS, test attuatori e modalità OTA sono bloccati in Modalità STANDARD per sicurezza.",
+            tips: ["Premi il pulsante 'Attiva Manutenzione' nella barra in alto."]
           };
         }
         if (r.includes("NO_RESP") || r.includes("TIMEOUT")) {
@@ -717,11 +748,44 @@
             "11": ["NRC 0x11 — Servizio Non Supportato", "Questa ECU non implementa il servizio richiesto.", "Usa Mode 01/02/03/06/07/09/0A su 2.0 TDI."],
             "12": ["NRC 0x12 — Sotto-Funzione / PID Non Supportato", "PID non presente su questa versione motore.", "Avvia 'Scan Totale CAN' per i PID supportati."],
             "22": ["NRC 0x22 — Condizioni Non Soddisfatte", "La centralina rifiuta l'operazione perché il motore è in moto o manca una condizione di sicurezza.", "Spegni il motore lasciando il solo quadro acceso (Kl.15 ON) e riprova."],
-            "33": ["NRC 0x33 — Accesso Sicurezza Richiesto", "Servizio protetto da Seed-Key costruttore VW.", "Usa lettura o reset errori standard."],
+            "31": ["NRC 0x31 — DID Attuatore Non Supportato", "Questo codice UDS varia per variante software EDC17 (CAAB/CCHA/CFCA).", "Usa gli attuatori Webasto/PCB diretti o verifica variante ECU."],
+            "33": ["NRC 0x33 — Accesso Sicurezza Richiesto (0x27)", "Attuatore critico protetto da Seed-Key VW (es. Iniettori N30–N33).", "Per iniettori/codifiche usa VCDS/ODIS; test EGR/VGT/Webasto restano disponibili."],
             "78": ["NRC 0x78 — Risposta Multi-Frame in Corso", "La ECU sta inviando i dati estesi.", "Attendi 1 secondo il completamento ISO-TP."]
           };
           const info = map[nrc] || ["Risposta Negativa CAN (NRC 0x" + nrc + ")", "Rifiuto protocollare ISO 14229.", "Verifica quadro ON e riprova."];
           return { status: "fault", title: info[0], desc: info[1], tips: [info[2]] };
+        }
+        if (r === "UDS_2F_SAFE_BLK") {
+          return {
+            status: "warn",
+            title: "Test Attuatore CAN Bloccato per Sicurezza",
+            desc: "Richiede Modalità Manutenzione (PRO), Webasto Standby, batteria >= 12.10V e Motore SPENTO (Kl.15 ON).",
+            tips: ["Spegni il motore lasciando il quadro acceso prima di riprovare."]
+          };
+        }
+        if (r.startsWith("UDS_22_OK")) {
+          return {
+            status: "ok",
+            title: "Lettura Passiva UDS 0x22 Completata (" + r + ")",
+            desc: "Dato letto in sola lettura senza alcuna attuazione o scrittura EEPROM (rischio zero anche a motore acceso).",
+            tips: ["Usa i valori live per valutare intasamento DPF o bilancio cilindri."]
+          };
+        }
+        if (r.startsWith("TP20_OK")) {
+          return {
+            status: "ok",
+            title: "Test Modulo Carrozzeria VW TP 2.0 Eseguito (" + r + ")",
+            desc: "Canale dinamico VW TP 2.0 (0x200) aperto, attuatore testato e chiuso con frame 0xA8.",
+            tips: ["Verifica quadro strumenti, frecce, serranda clima V113 o cicalino PDC."]
+          };
+        }
+        if (r.startsWith("UDS_2F_OK")) {
+          return {
+            status: "ok",
+            title: "Test Attuatore CAN UDS 0x2F Eseguito (" + r + ")",
+            desc: "Sessione 0x10 0x03 accettata, attuazione breve eseguita e controllo restituito in sicurezza alla ECU (ReturnControlToECU 0x00).",
+            tips: ["Verifica acusticamente il movimento meccanico dell'attuatore durante il test."]
+          };
         }
         if (r.startsWith("M04:MIL_OK")) {
           return {
@@ -834,9 +898,22 @@
         } else if (cmd === "STEALTH:ON" || cmd === "STEALTH:OFF") {
           state.stealth = cmd === "STEALTH:ON";
         } else if (cmd === "PRO:ON" || cmd.startsWith("PRO:UNLOCK")) {
-          state.pro = true; notify("[DEMO] Modalità PRO ATTIVA (Attuatori, NVS e OTA abilitati)");
+          state.pro = true;
+          state.stealth = false;
+          if (!state.heating && state.v >= 12.1) {
+            state.wifi = true;
+            state.ota = true;
+            state.mr = "OTA_READY";
+            notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese + Wi-Fi OTA attivo (192.168.4.1)");
+          } else {
+            notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=12.10V)");
+          }
         } else if (cmd === "PRO:LOCK" || cmd === "PRO:OFF") {
-          state.pro = false; state.ota = false; notify("[DEMO] Ritorno a Modalità STANDARD");
+          state.pro = false;
+          state.ota = false;
+          state.wifi = false;
+          state.stealth = true;
+          notify("[DEMO] Ritorno a Standard: Stealth automatica (LED OFF) + Wi-Fi spento");
         } else if (cmd === "ECU_AUTOSCAN") {
           CAN_TREE.forEach((b) => b.ecus.forEach((e) => {
             state.ecuScans[e.addressHex] = buildDemoScanResult(e.addressHex);
@@ -858,7 +935,7 @@
           notify("[DEMO] Mode 04 -> DTC e spia MIL azzerati");
         } else if (cmd.startsWith("OBD_MODE:")) {
           const hx = cmd.slice(9);
-          if (hx === "08" && !state.pro) { state.mr = "M08:PRO_REQ"; notify("Mode 08 bloccata in STANDARD: sblocca PRO."); render(); return; }
+          if (hx === "08" && !state.pro) { state.mr = "M08:PRO_REQ"; notify("Mode 08 bloccata in STANDARD: attiva Manutenzione."); render(); return; }
           state.mr = "M" + hx + ":4" + hx.slice(1) + "_02_00";
           notify("[DEMO] Eseguita Mode " + hx + " su CAN 500k");
         } else if (cmd === "CLEAR_DTC") {
@@ -867,8 +944,54 @@
           notify("[DEMO] W-Bus 0x24 -> Errori Webasto azzerati");
         } else if (cmd === "TEST:WBUS_DIAG") {
           notify("[DEMO] Lettura W-Bus 0x21 completata");
+        } else if (INHIBITED_CMD_INFO[cmd]) {
+          const info = INHIBITED_CMD_INFO[cmd];
+          state.mr = info.code;
+          showActFeedback("warn", info.code + " — " + info.msg);
+          notify(info.msg);
+        } else if (cmd.startsWith("TEST:CAN_READ_")) {
+          if (!state.pro) { showActFeedback("warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
+          if (state.v < 12.1) {
+            state.mr = "UDS_2F_SAFE_BLK";
+            showActFeedback("warn", "Batteria < 12.10V: ricarica prima di leggere i DID UDS.");
+            notify("[DEMO] Batteria < 12.10V: lettura UDS sospesa.");
+          } else if (cmd === "TEST:CAN_READ_DPF") {
+            state.mr = "UDS_22_OK_20F4_008E";
+            const msg = "[UDS 0x22] DPF Fuliggine 14.2 g • Ceneri 28.4 ml • Diff. G450 6 hPa (OK)";
+            showActFeedback("ok", msg);
+            notify("[DEMO] " + msg);
+          } else if (cmd === "TEST:CAN_READ_INJ_DEV") {
+            state.mr = "UDS_22_OK_1411_011D";
+            const msg = "[UDS 0x22] Bilancio Iniettori -0.18 / +0.09 / +0.21 / -0.12 mg/hub • Rail 285 bar";
+            showActFeedback("ok", msg);
+            notify("[DEMO] " + msg);
+          } else {
+            state.mr = "UDS_22_OK_2201_0078";
+            const msg = "[UDS 0x22] Capsule PDC ECU 10: Ant 142/148/155/140 cm • Post 210/195/190/215 cm";
+            showActFeedback("ok", msg);
+            notify("[DEMO] " + msg);
+          }
+        } else if (cmd.startsWith("TEST:CAN_") || cmd.startsWith("TEST:TP_")) {
+          if (!state.pro) { showActFeedback("warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
+          if (state.heating || state.eng || state.v < 12.1) {
+            state.mr = "UDS_2F_SAFE_BLK";
+            const blkMsg = "Test CAN bloccato: richiede Webasto Standby, Motore Spento (Kl.15 ON) e >= 12.10V.";
+            showActFeedback("warn", blkMsg);
+            notify("[DEMO] " + blkMsg);
+          } else if (cmd.startsWith("TEST:TP_")) {
+            state.mr = "TP20_OK_" + cmd.replace("TEST:TP_", "");
+            const tpMsg = "[VW TP 2.0] " + cmd + " eseguito e canale chiuso (0xA8)";
+            showActFeedback("ok", tpMsg);
+            notify("[DEMO] " + tpMsg);
+          } else {
+            state.mr = "UDS_2F_OK_" + cmd.replace("TEST:CAN_", "");
+            const udsMsg = "[UDS 0x2F] " + cmd + " attivo breve + ReturnControlToECU (0x00)";
+            showActFeedback("ok", udsMsg);
+            notify("[DEMO] " + udsMsg);
+          }
         } else if (cmd.startsWith("TEST:")) {
-          if (!state.pro) { notify("Bloccato in STANDARD: sblocca PRO."); return; }
+          if (!state.pro) { notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
+          showActFeedback("ok", "Attuatore " + cmd + " attivo con auto-stop di sicurezza.");
           notify("[DEMO] Attuatore " + cmd + " attivo con auto-stop");
         } else if (cmd === "PARAM:RESET") {
           state.params = Object.assign({}, DEFAULTS);
@@ -1278,19 +1401,15 @@
 
         renderSchedule();
 
-        $("btnAux").textContent = state.aux ? "AUX: ON" : "AUX: OFF";
-        $("btnAux").className = state.aux ? "btn-amber" : "";
-        $("auxSub").textContent = state.aux ? "BOBINA 85 ATTIVA (GPIO 26)" : "OFF (GPIO 26 Standby)";
-
-        $("btnWifi").textContent = state.wifi ? "SPEGNI WI-FI" : "ATTIVA 10m";
-        $("btnWifi").className = state.wifi ? "btn-indigo" : "";
-        $("wifiSub").textContent = state.wifi
-          ? (state.ota ? "AP + OTA SBLOCCATO (192.168.4.1)" : "AP VW_T51_WEBASTO_OTA (192.168.4.1)")
-          : "SPENTO (100% antenna a BLE)";
-
-        $("btnStealth").textContent = state.stealth ? "STEALTH: ON" : "STEALTH: OFF";
-        $("btnStealth").className = state.stealth ? "btn-emerald" : "";
-        $("stealthSub").textContent = state.stealth ? "Tutti i LED PCB spenti (0 mA)" : "LED di stato attivi";
+        const maintBadge = $("hdrMaintBadge");
+        if (state.pro) {
+          maintBadge.innerHTML = "&#x1F527; MANUT. (LED ON)";
+          maintBadge.className = "badge badge-warn";
+        } else {
+          maintBadge.innerHTML = "&#x1F319; STEALTH (LED OFF)";
+          maintBadge.className = "badge badge-idle";
+        }
+        $("hdrWifiBadge").classList.toggle("hidden", !(state.wifi || state.ota));
 
         $("telVolt").textContent = state.v.toFixed(2) + " V";
         $("telVolt").style.color = state.v < 11.9 ? "var(--rose)" : "var(--emerald)";
@@ -1302,13 +1421,13 @@
         $("telObdLive").textContent = state.rpm + " / " + state.ecut + "°C / " + state.spd;
         $("telModeResp").textContent = state.mr;
 
-        $("proBadge").textContent = state.pro ? "MODALITÀ PRO ATTIVA" : "MODALITÀ STANDARD";
+        $("proBadge").textContent = state.pro ? "MODALITÀ MANUTENZIONE (PRO)" : "MODALITÀ STANDARD (Stealth)";
         $("proBadge").style.color = state.pro ? "#fbbf24" : "#34d399";
         $("btnUnlockPro").classList.toggle("hidden", state.pro);
         $("btnLockPro").classList.toggle("hidden", !state.pro);
         $("proDesc").textContent = state.pro
-          ? "PRO attiva: Mode 08, Test Attuatori, scrittura NVS FFF3 e Aggiornamento Firmware OTA abilitati."
-          : "Standard: scansione rete CAN, lettura totale (01–07, 09, 0A) e reset anomalie (04 / W-Bus).";
+          ? "Manutenzione attiva: spie PCB accese, Wi-Fi OTA avviato in automatico, attuatori W-Bus/CAN e scrittura NVS FFF3 sbloccati."
+          : "Standard: Stealth automatica (LED PCB spenti, Wi-Fi OFF), scansione rete CAN e reset anomalie.";
 
         const otaBadge = $("otaBadge");
         otaBadge.textContent = state.ota ? "SBLOCCATO + WI-FI ON" : "DISATTIVO";
@@ -1524,9 +1643,6 @@
       $("btnSchedAll").onclick = () => { state.schedDaysMask = 127; renderSchedule(); };
       $("btnSchedToggle").onclick = () => sendCfg(buildSchedCmd(!state.schedEnabled));
       $("btnSchedSave").onclick = () => sendCfg(buildSchedCmd(true));
-      $("btnAux").onclick = () => sendCtrl(state.aux ? "AUX:OFF" : "AUX:ON");
-      $("btnWifi").onclick = () => sendCtrl(state.wifi ? "WIFI:OFF" : "WIFI:ON");
-      $("btnStealth").onclick = () => sendCtrl(state.stealth ? "STEALTH:OFF" : "STEALTH:ON");
       $("btnAutoScanAll").onclick = () => sendCtrl("ECU_AUTOSCAN");
       $("btnScanSelected").onclick = () => sendCtrl("ECU_SCAN:" + state.selectedEcu);
       $("btnObdTotal").onclick = () => sendCtrl("OBD_TOTAL_SCAN");
@@ -1537,13 +1653,34 @@
       $("btnUnlockPro").onclick = () => {
         if (state.connected && cCfg) {
           enqueueWrite(cCfg, "PRO:ON")
-            .then(() => { state.pro = true; notify("Modalità PRO attivata su ESP32!"); render(); })
-            .catch((e) => notify("Errore attivazione PRO: " + e));
+            .then(() => {
+              state.pro = true;
+              state.stealth = false;
+              const otaOk = !state.heating && state.v >= 12.1;
+              if (otaOk) { state.wifi = true; state.ota = true; }
+              notify(otaOk
+                ? "Manutenzione (PRO) attivata: Spie PCB ON + Wi-Fi OTA avviato!"
+                : "Manutenzione (PRO) attivata: Spie PCB ON (Wi-Fi OTA richiede Standby >=12.10V).");
+              render();
+            })
+            .catch((e) => notify("Errore attivazione Manutenzione: " + e));
         } else {
           sendCtrl("PRO:ON");
         }
       };
-      $("btnLockPro").onclick = () => sendCtrl("PRO:LOCK");
+      $("btnLockPro").onclick = () => {
+        if (state.connected && cCfg) {
+          enqueueWrite(cCfg, "PRO:LOCK")
+            .then(() => {
+              state.pro = false; state.wifi = false; state.ota = false; state.stealth = true;
+              notify("Ritorno a Standard: Stealth automatica (LED OFF) & Wi-Fi spento.");
+              render();
+            })
+            .catch((e) => notify("Errore blocco Manutenzione: " + e));
+        } else {
+          sendCtrl("PRO:LOCK");
+        }
+      };
 
       $("btnOtaToggle").onclick = () => {
         if (state.ota) {
@@ -1572,8 +1709,50 @@
         }
       };
 
+      const INHIBITED_CMD_INFO = {
+        "TEST:CAN_INJ_CYL1": {
+          code: "CMD_INHIB_INJ",
+          msg: "INIBITO (N30–N33): rischio hydrolock cilindro e blocco VW 0x27. Alternativa sicura: premi 'Corr. Iniettori (0x22)'."
+        },
+        "TEST:INHIB_DPF_REGEN": {
+          code: "CMD_INHIB_DPF",
+          msg: "INIBITO (Rigenerazione Statica DPF): scarico >650 °C sotto camper e rischio diluizione olio. Alternativa sicura: 'DPF & G450 (0x22)'."
+        },
+        "TEST:INHIB_ABS_MK25A": {
+          code: "CMD_INHIB_ABS",
+          msg: "INIBITO (Spurgo ABS MK25A / V64): richiede pedale freno assistito e rischio perdita taratura G85. Lettura errori ABS disponibile in Rete CAN."
+        },
+        "TEST:INHIB_AIRBAG_15": {
+          code: "CMD_INHIB_ABG",
+          msg: "INIBITO IN MODO ASSOLUTO (Airbag J234): nessun comando attivo via BLE su circuiti pirotecnici. Usa solo lettura DTC in Rete CAN."
+        },
+        "TEST:INHIB_CODING_IMMO": {
+          code: "CMD_INHIB_IMM",
+          msg: "INIBITO IN MODO ASSOLUTO (Long Coding / Immobilizer): rischio mancato avviamento su perdita pacchetto BLE. Usa VCDS/ODIS cablato."
+        }
+      };
+
+      function showActFeedback(kind, text) {
+        const box = $("actFeedbackBox");
+        if (!box) return;
+        box.className = "diag-box " + (kind === "ok" ? "ok" : "warn");
+        box.textContent = text;
+        box.classList.remove("hidden");
+      }
+
       document.querySelectorAll("#sub-act button[data-cmd]").forEach((btn) => {
-        btn.onclick = () => sendCtrl(btn.dataset.cmd);
+        btn.onclick = () => {
+          const cmd = btn.dataset.cmd;
+          if (INHIBITED_CMD_INFO[cmd]) {
+            const info = INHIBITED_CMD_INFO[cmd];
+            state.mr = info.code;
+            showActFeedback("warn", info.code + " — " + info.msg);
+            notify(info.msg);
+            renderCanResponseBox();
+            return;
+          }
+          sendCtrl(cmd);
+        };
       });
 
       $("btnSaveNvs").onclick = async () => {
