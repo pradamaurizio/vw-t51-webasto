@@ -473,6 +473,14 @@
       <div id="sub-act" class="col hidden">
         <div id="actLocked" class="banner">Attuazione bloccata in <strong>Modalità STANDARD</strong>. Premi <strong>Attiva Manutenzione</strong> per comandare relè, Webasto e test CAN UDS.</div>
         <div id="actPanel" class="col hidden" style="gap:10px;">
+          <div id="actLowBattBanner" class="banner hidden" style="border-color:rgba(244,63,94,0.65); background:rgba(136,19,55,0.45); color:#fecdd3;">
+            <div id="actLowBattMsg"></div>
+            <button id="btnForceActTest" type="button" class="btn-amber" style="margin-top:8px; width:100%; font-size:11px;">Forza Test Banco (Bypassa Cutoff)</button>
+          </div>
+          <div id="actForceBanner" class="banner hidden" style="border-color:rgba(245,158,11,0.75); background:rgba(120,53,15,0.45); color:#fde68a;">
+            <div id="actForceMsg"></div>
+            <button id="btnDisableForceActTest" type="button" class="btn-emerald" style="margin-top:8px; width:100%; font-size:11px;">Ripristina Protezione Cutoff</button>
+          </div>
           <div class="small mono" style="color:var(--cyan);">1. Webasto W-Bus &amp; Relè PCB (Diretti):</div>
           <div class="grid2">
             <button type="button" data-cmd="TEST:FAN_5S">Relè 1 Ventola (5s)</button>
@@ -664,6 +672,7 @@
         connected: false,
         demo: false,
         pro: false,
+        forceTest: false,
         heating: false,
         duration: 20,
         aux: false,
@@ -783,8 +792,44 @@
         };
       }
 
+      function getActuatorMinV() {
+        return Number((Number((state && state.params && state.params.lowVoltageCutoff) || 11.9) + 0.20).toFixed(2));
+      }
+
+      function isActuatorCutoffInhibited() {
+        if (state.forceTest) return false;
+        const vNum = Number(state.v);
+        return !Number.isFinite(vNum) || vNum < getActuatorMinV();
+      }
+
       function decodeCanResp(rawResp) {
         const r = String(rawResp || "READY").trim().toUpperCase();
+        if (r === "TEST_FORCE_ON") {
+          return {
+            status: "warn",
+            title: "Bypass Test da Banco ATTIVO (Soglia Cutoff Ignorata)",
+            desc: "Il controllo critico di tensione (< " + getActuatorMinV().toFixed(2) + "V) è temporaneamente bypassato in Manutenzione per prove da banco.",
+            tips: ["Al termine delle misure premi 'Ripristina Protezione Cutoff' oppure esci da Manutenzione."]
+          };
+        }
+        if (r === "TEST_FORCE_OFF") {
+          return {
+            status: "ok",
+            title: "Protezione Cutoff Attuatori Ripristinata",
+            desc: "Il blocco automatico sotto soglia critica (< " + getActuatorMinV().toFixed(2) + "V) è di nuovo attivo.",
+            tips: ["Usa un alimentatore stabile >= " + getActuatorMinV().toFixed(2) + "V o riattiva Forza Test Banco se necessario."]
+          };
+        }
+        if (r === "TEST_LOW_BATT") {
+          const minV = getActuatorMinV().toFixed(2);
+          const cutV = Number((state && state.params && state.params.lowVoltageCutoff) || 11.9).toFixed(2);
+          return {
+            status: "warn",
+            title: "Comandi Attuatori Inibiti — Batteria Sotto Soglia Critica",
+            desc: "Tensione batteria (" + Number(state.v).toFixed(2) + "V) inferiore alla soglia critica " + minV + "V (Cutoff " + cutV + "V + 0.20V).",
+            tips: ["Collega un alimentatore stabilizzato >= " + minV + "V oppure premi 'Forza Test Banco (Bypassa Cutoff)' nella scheda Attuatori."]
+          };
+        }
         if (r === "READY") {
           return {
             status: "ok",
@@ -838,7 +883,7 @@
           return {
             status: "warn",
             title: "Test Attuatore CAN Bloccato per Sicurezza",
-            desc: "Richiede Modalità Manutenzione (PRO), Webasto Standby, batteria >= 12.10V e Motore SPENTO (Kl.15 ON).",
+            desc: "Richiede Modalità Manutenzione (PRO), Webasto Standby, batteria >= " + getActuatorMinV().toFixed(2) + "V e Motore SPENTO (Kl.15 ON).",
             tips: ["Spegni il motore lasciando il quadro acceso prima di riprovare."]
           };
         }
@@ -965,15 +1010,27 @@
         } else if (cmd === "STOP") {
           state.heating = false; state.flame = false; state.fan = false; state.hz = 0; state.v = 12.60;
           notify("[DEMO] TX \"STOP\" -> Lavaggio camera");
-        } else if (cmd === "AUX:ON" || cmd === "AUX:OFF") {
-          state.aux = cmd === "AUX:ON";
+        } else if (cmd === "AUX:ON") {
+          if (isActuatorCutoffInhibited()) {
+            const minV = getActuatorMinV().toFixed(2);
+            state.aux = false;
+            state.mr = "TEST_LOW_BATT";
+            const msg = "Relè 2 Aux INIBITO: batteria " + Number(state.v).toFixed(2) + "V < soglia critica " + minV + "V.";
+            pushDiagFeed("SOGLIA CRITICA", "warn", msg);
+            notify("[DEMO] " + msg);
+          } else {
+            state.aux = true;
+          }
+        } else if (cmd === "AUX:OFF") {
+          state.aux = false;
         } else if (cmd === "WIFI:ON" || cmd === "WIFI:OFF") {
           state.wifi = cmd === "WIFI:ON";
           if (!state.wifi) state.ota = false;
         } else if (cmd === "OTA:ENABLE") {
+          const minV = getActuatorMinV();
           if (!state.pro) { pushDiagFeed("OTA", "warn", "Attiva prima la Modalità Manutenzione."); notify("Attiva prima Modalità Manutenzione."); return; }
           if (state.heating) { pushDiagFeed("OTA", "warn", "Spegni prima il Webasto prima di attivare l'OTA."); notify("Spegni prima il Webasto prima di attivare l'OTA."); return; }
-          if (state.v < 12.1) { pushDiagFeed("OTA", "warn", "Batteria < 12.10V: ricarica prima di aggiornare."); notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
+          if (state.v < minV) { pushDiagFeed("OTA", "warn", "Batteria < " + minV.toFixed(2) + "V: ricarica prima di aggiornare."); notify("Batteria < " + minV.toFixed(2) + "V: ricarica prima di aggiornare."); return; }
           state.ota = true; state.wifi = true; state.mr = "OTA_READY";
           pushDiagFeed("OTA WI-FI", "ok", "Upload SBLOCCATO: 1° STA 192.168.1.99 -> fallback AP 192.168.99.1");
           notify("[DEMO] Upload SBLOCCATO: 1° STA 192.168.1.99 -> fallback AP 192.168.99.1");
@@ -984,25 +1041,44 @@
         } else if (cmd === "STEALTH:ON" || cmd === "STEALTH:OFF") {
           state.stealth = cmd === "STEALTH:ON";
         } else if (cmd === "PRO:ON" || cmd.startsWith("PRO:UNLOCK")) {
+          const minV = getActuatorMinV();
           state.pro = true;
           state.stealth = false;
-          if (!state.heating && state.v >= 12.1) {
+          if (!state.heating && state.v >= minV) {
             state.wifi = true;
             state.ota = true;
             state.mr = "OTA_READY";
             pushDiagFeed("MANUT.", "ok", "Manutenzione attiva: spie PCB + Wi-Fi OTA (STA 192.168.1.99 / AP 192.168.99.1)");
             notify("[DEMO] Manutenzione (PRO) ON: Spie PCB + Wi-Fi OTA (192.168.1.99 / AP 192.168.99.1)");
           } else {
-            pushDiagFeed("MANUT.", "warn", "Manutenzione attiva: spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=12.10V)");
-            notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=12.10V)");
+            pushDiagFeed("MANUT.", "warn", "Manutenzione attiva: spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=" + minV.toFixed(2) + "V)");
+            notify("[DEMO] Manutenzione (PRO) ON: Spie PCB accese (Wi-Fi OTA in pausa: serve Standby >=" + minV.toFixed(2) + "V)");
           }
         } else if (cmd === "PRO:LOCK" || cmd === "PRO:OFF") {
           state.pro = false;
+          state.forceTest = false;
           state.ota = false;
           state.wifi = false;
           state.stealth = true;
           pushDiagFeed("STANDARD", "info", "Ritorno a Standard: Stealth automatica (LED OFF) + Wi-Fi spento");
           notify("[DEMO] Ritorno a Standard: Stealth automatica (LED OFF) + Wi-Fi spento");
+        } else if (cmd === "FORCE_TEST:ON" || cmd === "FORCE_TEST:OFF") {
+          if (!state.pro) {
+            pushDiagFeed("FORZA TEST", "warn", "Attiva prima la Modalità Manutenzione (PRO).");
+            notify("Attiva prima la Modalità Manutenzione.");
+            render();
+            return;
+          }
+          state.forceTest = cmd === "FORCE_TEST:ON";
+          state.mr = state.forceTest ? "TEST_FORCE_ON" : "TEST_FORCE_OFF";
+          pushDiagFeed(
+            "FORZA TEST",
+            state.forceTest ? "warn" : "info",
+            state.forceTest
+              ? "Bypass soglia critica ATTIVO per test da banco (< " + getActuatorMinV().toFixed(2) + "V)."
+              : "Protezione automatica cutoff batteria ripristinata."
+          );
+          notify(state.forceTest ? "[DEMO] Bypass test da banco ATTIVO" : "[DEMO] Protezione cutoff ripristinata");
         } else if (cmd === "ECU_AUTOSCAN") {
           CAN_TREE.forEach((b) => b.ecus.forEach((e) => {
             state.ecuScans[e.addressHex] = buildDemoScanResult(e.addressHex);
@@ -1054,10 +1130,11 @@
           notify(info.msg);
         } else if (cmd.startsWith("TEST:CAN_READ_")) {
           if (!state.pro) { pushDiagFeed("UDS 0x22", "warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
-          if (state.v < 12.1) {
-            state.mr = "UDS_2F_SAFE_BLK";
-            pushDiagFeed("UDS 0x22", "warn", "Batteria < 12.10V: ricarica prima di leggere i DID UDS.");
-            notify("[DEMO] Batteria < 12.10V: lettura UDS sospesa.");
+          if (isActuatorCutoffInhibited()) {
+            const minV = getActuatorMinV().toFixed(2);
+            state.mr = "TEST_LOW_BATT";
+            pushDiagFeed("SOGLIA CRITICA", "warn", "Batteria " + Number(state.v).toFixed(2) + "V < " + minV + "V: lettura UDS sospesa.");
+            notify("[DEMO] Batteria < " + minV + "V: lettura UDS sospesa.");
           } else if (cmd === "TEST:CAN_READ_DPF") {
             state.mr = "UDS_22_OK_20F4_008E";
             const msg = "DPF Fuliggine 14.2 g • Ceneri 28.4 ml • Diff. G450 6 hPa (OK)";
@@ -1076,9 +1153,15 @@
           }
         } else if (cmd.startsWith("TEST:CAN_") || cmd.startsWith("TEST:TP_")) {
           if (!state.pro) { pushDiagFeed("ATTUAT.", "warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
-          if (state.heating || state.eng || state.v < 12.1) {
+          if (isActuatorCutoffInhibited()) {
+            const minV = getActuatorMinV().toFixed(2);
+            state.mr = "TEST_LOW_BATT";
+            const lowMsg = "Test CAN inibito: batteria " + Number(state.v).toFixed(2) + "V < soglia critica " + minV + "V.";
+            pushDiagFeed("SOGLIA CRITICA", "warn", lowMsg);
+            notify("[DEMO] " + lowMsg);
+          } else if (state.heating || state.eng) {
             state.mr = "UDS_2F_SAFE_BLK";
-            const blkMsg = "Test CAN bloccato: richiede Webasto Standby, Motore Spento (Kl.15 ON) e >= 12.10V.";
+            const blkMsg = "Test CAN bloccato: richiede Webasto Standby e Motore Spento (Kl.15 ON).";
             pushDiagFeed("SICUREZZA CAN", "warn", blkMsg);
             notify("[DEMO] " + blkMsg);
           } else if (cmd.startsWith("TEST:TP_")) {
@@ -1094,8 +1177,19 @@
           }
         } else if (cmd.startsWith("TEST:")) {
           if (!state.pro) { pushDiagFeed("ATTUAT.", "warn", "Bloccato in STANDARD: attiva Manutenzione."); notify("Bloccato in STANDARD: attiva Manutenzione."); return; }
-          pushDiagFeed("W-BUS / RELÈ", "ok", "Attuatore " + cmd + " attivo con auto-stop di sicurezza.");
-          notify("[DEMO] Attuatore " + cmd + " attivo con auto-stop");
+          if (cmd === "TEST:STOP") {
+            pushDiagFeed("ATTUAT.", "info", "Arresto immediato test attuatori eseguito.");
+            notify("[DEMO] Arresto immediato test attuatori");
+          } else if (isActuatorCutoffInhibited()) {
+            const minV = getActuatorMinV().toFixed(2);
+            state.mr = "TEST_LOW_BATT";
+            const lowMsg = "Comando " + cmd + " inibito: batteria " + Number(state.v).toFixed(2) + "V < soglia critica " + minV + "V.";
+            pushDiagFeed("SOGLIA CRITICA", "warn", lowMsg);
+            notify("[DEMO] " + lowMsg);
+          } else {
+            pushDiagFeed("W-BUS / RELÈ", "ok", "Attuatore " + cmd + " attivo con auto-stop di sicurezza.");
+            notify("[DEMO] Attuatore " + cmd + " attivo con auto-stop");
+          }
         } else if (cmd === "PARAM:RESET") {
           state.params = Object.assign({}, DEFAULTS);
           pushDiagFeed("NVS FFF3", "info", "Parametri NVS ripristinati a Default VW");
@@ -1184,6 +1278,7 @@
           if (c.warm !== undefined) state.params.engineWarmShutoffTempC = Number(c.warm);
           if (c.vcal !== undefined) state.params.voltageCalibration = Number(c.vcal);
           if (c.pro !== undefined) state.pro = c.pro == 1;
+          if (c.ft !== undefined) state.forceTest = c.ft == 1;
           if (c.ota !== undefined) state.ota = c.ota == 1;
           if (c.ts !== undefined) state.timeSynced = c.ts == 1;
           if (typeof c.clk === "string") state.espClockHm = c.clk;
@@ -1209,7 +1304,7 @@
             optionalServices: [SERVICE_UUID]
           });
           bleDevice.addEventListener("gattserverdisconnected", () => {
-            state.connected = false; state.pro = false;
+            state.connected = false; state.pro = false; state.forceTest = false;
             cCtrl = null; cTelem = null; cCfg = null; cDiag = null;
             notify("Disconnesso da ESP32 (Modalità PRO ribloccata).");
             render();
@@ -1494,7 +1589,7 @@
         const dot = $("connDot");
         dot.className = "dot" + (state.connected ? " on" : state.demo ? " demo" : "");
         $("connLabel").textContent = state.connected
-          ? "Connesso BLE • VW_T51_WEBASTO"
+          ? "Connesso BLE • " + ((bleDevice && bleDevice.name) || "VW_T51_WEBASTO")
           : state.demo
           ? "Modalità Demo Attiva (Offline)"
           : "Disconnesso (Bluefy Web-BLE)";
@@ -1524,7 +1619,7 @@
         $("hdrWifiBadge").classList.toggle("hidden", !(state.wifi || state.ota));
 
         $("telVolt").textContent = state.v.toFixed(2) + " V";
-        $("telVolt").style.color = state.v < 11.9 ? "var(--rose)" : "var(--emerald)";
+        $("telVolt").style.color = state.v < Number(state.params.lowVoltageCutoff || 11.9) ? "var(--rose)" : "var(--emerald)";
         $("telTemp").textContent = state.t + " °C";
         $("telEng").textContent = state.eng ? "IN MOTO" : "SPENTO";
         $("telFlame").textContent = state.flame ? "ACCESA (5.0 kW)" : "SPENTA";
@@ -1574,6 +1669,38 @@
 
         $("actLocked").classList.toggle("hidden", state.pro);
         $("actPanel").classList.toggle("hidden", !state.pro);
+        const actMinV = getActuatorMinV();
+        const actLowBatt = isActuatorCutoffInhibited();
+        const actBanner = $("actLowBattBanner");
+        actBanner.classList.toggle("hidden", !actLowBatt);
+        if (actLowBatt) {
+          $("actLowBattMsg").innerHTML =
+            "<strong>Soglia Critica Cutoff Attiva (" +
+            Number(state.v).toFixed(2) +
+            "V &lt; " +
+            actMinV.toFixed(2) +
+            "V):</strong> tutti i comandi attuatori (Relè 1/2, W-Bus, UDS 0x22/0x2F e TP 2.0) sono inibiti per protezione (Cutoff " +
+            Number(state.params.lowVoltageCutoff || 11.9).toFixed(2) +
+            "V + 0.20V).";
+        }
+        const actForceBanner = $("actForceBanner");
+        actForceBanner.classList.toggle("hidden", !state.forceTest);
+        if (state.forceTest) {
+          $("actForceMsg").innerHTML =
+            "<strong>Bypass Test da Banco ATTIVO (" +
+            Number(state.v).toFixed(2) +
+            "V • Soglia " +
+            actMinV.toFixed(2) +
+            "V ignorata):</strong> comandi Relè 1/2, W-Bus e CAN sbloccati per prove da banco. I blocchi di sicurezza critici restano sempre attivi.";
+        }
+        document.querySelectorAll("#sub-act button[data-cmd]").forEach((btn) => {
+          const cmd = btn.dataset.cmd;
+          const keepEnabled = cmd === "TEST:STOP" || Boolean(INHIBITED_CMD_INFO[cmd]);
+          const dis = actLowBatt && !keepEnabled;
+          btn.disabled = dis;
+          btn.style.opacity = dis ? "0.45" : "";
+          btn.style.cursor = dis ? "not-allowed" : "";
+        });
         $("cfgLocked").classList.toggle("hidden", state.pro);
         $("cfgPanel").classList.toggle("hidden", !state.pro);
 
@@ -1769,11 +1896,12 @@
             .then(() => {
               state.pro = true;
               state.stealth = false;
-              const otaOk = !state.heating && state.v >= 12.1;
+              const minV = getActuatorMinV();
+              const otaOk = !state.heating && state.v >= minV;
               if (otaOk) { state.wifi = true; state.ota = true; }
               const msg = otaOk
                 ? "Manutenzione (PRO) attivata: Spie PCB ON + Wi-Fi OTA avviato!"
-                : "Manutenzione (PRO) attivata: Spie PCB ON (Wi-Fi OTA richiede Standby >=12.10V).";
+                : "Manutenzione (PRO) attivata: Spie PCB ON (Wi-Fi OTA richiede Standby >=" + minV.toFixed(2) + "V).";
               pushDiagFeed("MANUT.", otaOk ? "ok" : "warn", msg);
               notify(msg);
               render();
@@ -1787,7 +1915,7 @@
         if (state.connected && cCfg) {
           enqueueWrite(cCfg, "PRO:LOCK")
             .then(() => {
-              state.pro = false; state.wifi = false; state.ota = false; state.stealth = true;
+              state.pro = false; state.forceTest = false; state.wifi = false; state.ota = false; state.stealth = true;
               pushDiagFeed("STANDARD", "info", "Ritorno a Standard: Stealth automatica (LED OFF) & Wi-Fi spento.");
               notify("Ritorno a Standard: Stealth automatica (LED OFF) & Wi-Fi spento.");
               render();
@@ -1809,9 +1937,10 @@
           }
           return;
         }
+        const minV = getActuatorMinV();
         if (!state.pro) { pushDiagFeed("OTA WI-FI", "warn", "Attiva prima Manutenzione."); notify("Attiva prima Manutenzione."); return; }
         if (state.heating) { pushDiagFeed("OTA WI-FI", "warn", "Spegni prima il Webasto (Standby richiesto)."); notify("Spegni prima il Webasto (Standby richiesto)."); return; }
-        if (state.v < 12.1) { pushDiagFeed("OTA WI-FI", "warn", "Batteria < 12.10V: ricarica prima di aggiornare."); notify("Batteria < 12.10V: ricarica prima di aggiornare."); return; }
+        if (state.v < minV) { pushDiagFeed("OTA WI-FI", "warn", "Batteria < " + minV.toFixed(2) + "V: ricarica prima di aggiornare."); notify("Batteria < " + minV.toFixed(2) + "V: ricarica prima di aggiornare."); return; }
         if (state.connected && cCfg) {
           enqueueWrite(cCfg, "OTA:ENABLE")
             .then(() => {
@@ -1865,9 +1994,48 @@
             renderCanResponseBox();
             return;
           }
+          if (isActuatorCutoffInhibited() && cmd !== "TEST:STOP") {
+            const minV = getActuatorMinV().toFixed(2);
+            const msg = "Comando " + cmd + " inibito: batteria " + Number(state.v).toFixed(2) + "V < soglia critica " + minV + "V.";
+            state.mr = "TEST_LOW_BATT";
+            pushDiagFeed("SOGLIA CRITICA", "warn", msg);
+            notify(msg);
+            renderCanResponseBox();
+            return;
+          }
           sendCtrl(cmd);
         };
       });
+
+      function toggleForceActTest(next) {
+        if (!state.pro) {
+          pushDiagFeed("FORZA TEST", "warn", "Attiva prima Manutenzione.");
+          notify("Attiva prima Manutenzione.");
+          return;
+        }
+        const cmd = next ? "FORCE_TEST:ON" : "FORCE_TEST:OFF";
+        if (state.connected && cCfg) {
+          enqueueWrite(cCfg, cmd)
+            .then(() => {
+              state.forceTest = next;
+              state.mr = next ? "TEST_FORCE_ON" : "TEST_FORCE_OFF";
+              const msg = next
+                ? "Bypass soglia critica ATTIVO per test da banco (< " + getActuatorMinV().toFixed(2) + "V)."
+                : "Protezione automatica cutoff batteria ripristinata.";
+              pushDiagFeed("FORZA TEST", next ? "warn" : "info", msg);
+              notify(msg);
+              render();
+            })
+            .catch((e) => {
+              pushDiagFeed("FORZA TEST", "warn", "Errore comando Forza Test: " + e);
+              notify("Errore comando Forza Test: " + e);
+            });
+        } else {
+          sendCtrl(cmd);
+        }
+      }
+      $("btnForceActTest").onclick = () => toggleForceActTest(true);
+      $("btnDisableForceActTest").onclick = () => toggleForceActTest(false);
 
       $("btnSaveNvs").onclick = async () => {
         if (!state.pro) { pushDiagFeed("NVS FFF3", "warn", "Sblocca prima Manutenzione."); notify("Sblocca prima Manutenzione."); return; }
